@@ -6,7 +6,7 @@ way, and GitHub runs the same checklist on every PR, so nothing reaches Snowflak
 
 | | Act 1: Snowsight | Act 2: VS Code |
 | --- | --- | --- |
-| Team / role | FINANCE / `SF-SNOWFLAKETM-FINANCE-STREAMLIT-ENGINEER` | COMERCIAL / `SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-ENGINEER` |
+| Team / role | FINANCE / `AZ-SF-FINANCE-STREAMLIT-DEVELOPER` | COMERCIAL / `AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER` |
 | App | `apps/finance/sales_trend` | `apps/comercial/channel_mix` |
 | Story | Built **with** the skill: green PR first time | Built **without** the skill: PR blocked, CoCo + skill fix it |
 | Branch | `feature/finance-sales-trend` | `feature/comercial-channel-mix` |
@@ -36,7 +36,7 @@ Say at the start: *"Hoy enseñamos solo DEV. PRD funcionará igual, con un PR de
 ## Preparation (once, before the demo)
 
 ### Snowsight
-1. Switch role to `SF-SNOWFLAKETM-FINANCE-STREAMLIT-ENGINEER`.
+1. Switch role to `AZ-SF-FINANCE-STREAMLIT-DEVELOPER`.
 2. **Projects » Workspaces » From Git repository**: URL
    `https://github.com/andrearajola/verisure-streamlit-cicd`, integration `GIT_GITHUB_PILOT`,
    OAuth (done).
@@ -155,10 +155,9 @@ Say at the start: *"Hoy enseñamos solo DEV. PRD funcionará igual, con un PR de
 
 ## Close: roles (deck sections 6-9)
 *Qué decir:*
-- "Hoy, para empezar rápido, un solo rol de plataforma (`STREAMLIT_CICD_DEV`) es dueño de todo. Los equipos solo tienen el rol de ingeniero."
-- "El modelo objetivo, acordado con Manuel: por dominio, DEPLOYER (dueño del schema, solo el CI/CD), que hereda ENGINEER (desarrollar), que hereda el rol analyst que el equipo ya tiene. Todo cuelga de DBA."
+- "Por dominio hay dos roles: `AZ-SF-<DOMINIO>-STREAMLIT-DEPLOYER` (solo el CI/CD, dueño del schema y de las apps) y `AZ-SF-<DOMINIO>-STREAMLIT-DEVELOPER` (los ingenieros: desarrollan, ejecutan con Run y abren las apps). El DEPLOYER hereda el DEVELOPER, que hereda el rol analyst que el equipo ya tiene. Todo cuelga de DBA."
 - "Las apps se comparten una a una con el rol analyst de cada equipo, en `app.yml`."
-- "El CI/CD no necesita una lista de roles: la carpeta de la app da el schema, y el dueño del schema es el DEPLOYER."
+- "El CI/CD sabe qué rol usar por `config/teams.yml`: cada equipo tiene su `deploy_role`, y el checklist (CFG001) comprueba que sigue el nombre correcto."
 - Open point: scope of `CALLER DATA READ` (account vs database).
 
 ## After the demo (reset)

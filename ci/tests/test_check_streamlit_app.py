@@ -37,12 +37,12 @@ FINANCE:
   folder: finance
   allowed_rights: [caller]
   warehouse: FINANCE_WH
-  deploy_role: SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER
+  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER
 COMERCIAL:
   folder: comercial
   allowed_rights: [owner]
   warehouse: COMERCIAL_WH
-  deploy_role: SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-DEPLOYER
+  deploy_role: AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER
 """
 
 
@@ -346,9 +346,9 @@ def test_cfg001_good_teams_pass(tmp_path):
 @pytest.mark.parametrize("teams_yml, expect", [
     ("FINANCE:\n  folder: finance\n", "missing"),
     ("FINANCE:\n  folder: finance\n  deploy_role: 'bad role!'\n", "not a valid role name"),
-    ("FINANCE:\n  folder: finance\n  deploy_role: SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-DEPLOYER\n", "should be"),
-    ("FINANCE:\n  folder: finance\n  deploy_role: SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER\n"
-     "FIN2:\n  folder: fin2\n  deploy_role: SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER\n", "already used"),
+    ("FINANCE:\n  folder: finance\n  deploy_role: AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER\n", "should be"),
+    ("FINANCE:\n  folder: finance\n  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER\n"
+     "FIN2:\n  folder: fin2\n  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER\n", "already used"),
 ])
 def test_cfg001_bad_teams_fail(tmp_path, teams_yml, expect):
     root = _teams_repo(tmp_path, teams_yml)
@@ -358,6 +358,6 @@ def test_cfg001_bad_teams_fail(tmp_path, teams_yml, expect):
 
 
 def test_cfg001_pattern_is_case_insensitive(tmp_path):
-    root = _teams_repo(tmp_path, "Finance:\n  folder: finance\n  deploy_role: sf-snowflaketm-finance-streamlit-deployer\n")
+    root = _teams_repo(tmp_path, "Finance:\n  folder: finance\n  deploy_role: az-sf-finance-streamlit-deployer\n")
     rc, rep = run(root)
     assert "CFG001" not in failed_rules(rep)

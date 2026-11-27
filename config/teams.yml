@@ -5,18 +5,20 @@
 # allowed_rights: which access models the team may use (owner = owner's rights, caller = restricted
 #   caller's rights). Pilot: owner only, because caller's rights needs MANAGE CALLER GRANTS.
 # warehouse: query warehouse for the team's apps.
-# viewer_roles: roles that can open every app of the team (the CI/CD grants them on each deploy).
-# deploy_role: the team's DEPLOYER role, owner of schema <TEAM> and its apps (checked by rule CFG001).
-#   Target model; the pilot still deploys with envs.yml deploy_role (STREAMLIT_CICD_DEV).
+# viewer_roles: roles that can open (read) every app of the team; the CI/CD grants them on each
+#   deploy. AZ-SF-<TEAM>-STREAMLIT-DEVELOPER = the team's engineers.
+# deploy_role: AZ-SF-<TEAM>-STREAMLIT-DEPLOYER, the role the CI/CD deploys with for this team; it owns
+#   schema <TEAM>, its APP_SRC stage and its apps (naming checked by rule CFG001). It replaces
+#   envs.yml deploy_role for the team's apps.
 FINANCE:
   folder: finance
   allowed_rights: [owner]
   warehouse: VWH_STREAMLIT
-  viewer_roles: [SF-SNOWFLAKETM-FINANCE-STREAMLIT-ENGINEER]
-  deploy_role: SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER
+  viewer_roles: [AZ-SF-FINANCE-STREAMLIT-DEVELOPER]
+  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER
 COMERCIAL:
   folder: comercial
   allowed_rights: [owner]
   warehouse: VWH_STREAMLIT
-  viewer_roles: [SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-ENGINEER]
-  deploy_role: SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-DEPLOYER
+  viewer_roles: [AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER]
+  deploy_role: AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER

@@ -81,8 +81,8 @@ rules:
   CFG001:
     title: Each team has its own deploy_role (config/teams.yml)
     severity: error
-    deploy_role_pattern: SF-SNOWFLAKETM-{TEAM}-STREAMLIT-DEPLOYER   # {TEAM} = team key in teams.yml
-    fix: Set deploy_role for every team in config/teams.yml, following the pattern (e.g. SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER), and never reuse another team's role. The checklist can't see Snowflake; the deploy checks that the role exists and owns the schema.
+    deploy_role_pattern: AZ-SF-{TEAM}-STREAMLIT-DEPLOYER   # {TEAM} = team key in teams.yml
+    fix: Set deploy_role for every team in config/teams.yml, following the pattern (e.g. AZ-SF-FINANCE-STREAMLIT-DEPLOYER), and never reuse another team's role. The checklist can't see Snowflake; the deploy uses this role and checks it owns the app.
   BR001:
     title: Branch naming
     severity: error
