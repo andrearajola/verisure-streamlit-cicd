@@ -6,13 +6,17 @@
 #   caller's rights). Pilot: owner only, because caller's rights needs MANAGE CALLER GRANTS.
 # warehouse: query warehouse for the team's apps.
 # viewer_roles: roles that can open every app of the team (the CI/CD grants them on each deploy).
+# deploy_role: the team's DEPLOYER role, owner of schema <TEAM> and its apps (checked by rule CFG001).
+#   Target model; the pilot still deploys with envs.yml deploy_role (STREAMLIT_CICD_DEV).
 FINANCE:
   folder: finance
   allowed_rights: [owner]
   warehouse: VWH_STREAMLIT
   viewer_roles: [SF-SNOWFLAKETM-FINANCE-STREAMLIT-ENGINEER]
+  deploy_role: SF-SNOWFLAKETM-FINANCE-STREAMLIT-DEPLOYER
 COMERCIAL:
   folder: comercial
   allowed_rights: [owner]
   warehouse: VWH_STREAMLIT
   viewer_roles: [SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-ENGINEER]
+  deploy_role: SF-SNOWFLAKETM-COMERCIAL-STREAMLIT-DEPLOYER
