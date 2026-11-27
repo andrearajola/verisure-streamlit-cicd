@@ -172,7 +172,7 @@ def main() -> int:
     if not a.verify_only:
         run_checklist(app_dir)
         if env.get("create_schema"):
-            snow.run(f"CREATE SCHEMA IF NOT EXISTS {db}.{team};\nCREATE STAGE IF NOT EXISTS {db}.{team}.APP_SRC;")
+            snow.run(f"CREATE SCHEMA IF NOT EXISTS {db}.{team} WITH MANAGED ACCESS;\nCREATE STAGE IF NOT EXISTS {db}.{team}.APP_SRC;")
         deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
                grant_containers=team_deployer or bool(env.get("deploy_role")), grant_db=not team_deployer)
     problems = verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit,
