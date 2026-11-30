@@ -1,0 +1,6 @@
+name: channel_mix_v2
+title: Mix de canales por región
+description: Revenue and orders by channel, filtered by region (same numbers for every viewer).
+owner_email: andrea.rajola@external.verisure.com
+rights: owner           # owner's rights: the app owner role reads the data
+viewers: []
