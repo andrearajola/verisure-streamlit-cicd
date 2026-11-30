@@ -20,7 +20,7 @@ Snowflake account: Verisure DEV (GitHub repo variable `SNOWFLAKE_ACCOUNT`), data
 | Service user (OIDC, GitHub environment `dev`) | `SVC_STREAMLIT_CICD_DEV` |
 | Compute pool (shared by all apps) | `SYSTEM_COMPUTE_POOL_CPU` |
 | Warehouse | `VWH_STREAMLIT` (per team in `config/teams.yml`) |
-| PyPI access | none: empty `requirements.txt` + `pyproject.toml` with `dependencies = []` (the runtime's own packages) |
+| PyPI access | no extra packages: empty `requirements.txt` + `pyproject.toml` with `dependencies = []`; every app has the Snowflake PyPI mirror `snowflake.snowpark.pypi_shared_repository` attached (no EAI) so the container can build its environment |
 | Access model | owner's rights |
 
 ## Layout
