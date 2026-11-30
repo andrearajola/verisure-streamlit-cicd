@@ -13,4 +13,5 @@ entities:
     artifacts:
       - streamlit_app.py
       - pyproject.toml
+      - requirements.txt
       - .streamlit/config.toml

@@ -85,13 +85,13 @@ Say at the start: *"Hoy enseñamos solo DEV. PRD funcionará igual, con un PR de
    > Only create the files; don't deploy it.
 3. Show what CoCo does because of the skill:
    - asks/confirms team, name and access model (owner's rights);
-   - creates the 6 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml` (no dependencies),
+   - creates the 7 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml` (no dependencies), empty `requirements.txt`,
      `.streamlit/config.toml`, `README.md`;
    - the folder becomes a Snowsight Streamlit project: open `streamlit_app.py` and press **Run** to try it
      (a private development app, nothing is deployed). *"Lo puede probar, pero no desplegar."*
    - uses `st.connection("snowflake")`, `@st.cache_data`, named columns, no `USE ROLE`;
    - **does not deploy**: it stops and says to push and open the PR (the engineer role can't create apps).
-   Backup if CoCo's result differs a lot: copy the 6 files from `demo/reference/apps/finance/sales_trend/`.
+   Backup if CoCo's result differs a lot: copy the 7 files from `demo/reference/apps/finance/sales_trend/`.
 4. Commit and push from the workspace. In GitHub, open the PR into `dev`.
 5. **PR comment: PASSED**, checks `app-checks` and `skill-checks` green.
 6. Merge. Show **Actions » Deploy Streamlit apps**: OIDC login (no secrets), app created,
@@ -127,10 +127,10 @@ Say at the start: *"Hoy enseñamos solo DEV. PRD funcionará igual, con un PR de
    Try **Merge**: GitHub refuses.
 5. Ask CoCo in the VS Code terminal:
    > /streamlit-app-standards My PR for apps/comercial/channel_mix failed. Fix it and run the checklist. Don't deploy.
-6. Show CoCo rewriting the app (plotly → `st.bar_chart`), deleting `requirements.txt`, adding
+6. Show CoCo rewriting the app (plotly → `st.bar_chart`), emptying `requirements.txt` (plotly out), adding
    `pyproject.toml`, `snowflake.yml`, `.streamlit/config.toml` and `README.md`, completing `app.yml`,
    and running the checklist locally until **PASSED**.
-   Backup: `rm apps/comercial/channel_mix/requirements.txt && cp -R demo/reference/apps/comercial/channel_mix/. apps/comercial/channel_mix/`
+   Backup: `cp -R demo/reference/apps/comercial/channel_mix/. apps/comercial/channel_mix/`
 7. Push to the same branch. **The same PR comment changes to PASSED.** Merge, deploy, open
    `DB_STREAMLIT.COMERCIAL.CHANNEL_MIX` in Snowsight.
 

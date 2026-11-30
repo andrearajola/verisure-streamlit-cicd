@@ -84,7 +84,7 @@ def pyproject(deps=None, name="good-app"):
 
 def make_app(root: Path, team="finance", name="good_app", rights="caller", code=None,
              deps=("pandas==2.2.3",), app_yml=None, readme=True, extra=None, sf_yml=None,
-             config=True) -> Path:
+             config=True, req="") -> Path:
     """deps=None: no pyproject.toml. sf_yml=None: a snowflake.yml that matches; False: none."""
     d = root / "apps" / team / name
     d.mkdir(parents=True)
@@ -93,6 +93,8 @@ def make_app(root: Path, team="finance", name="good_app", rights="caller", code=
                                             (GOOD_CALLER_APP if rights == "caller" else GOOD_OWNER_APP))
     if deps is not None:
         (d / "pyproject.toml").write_text(pyproject(list(deps)))
+    if req is not None:
+        (d / "requirements.txt").write_text(req)
     if sf_yml is not False:
         schema = "COMERCIAL" if team == "comercial" else "FINANCE"
         (d / "snowflake.yml").write_text(sf_yml if sf_yml is not None else
@@ -215,10 +217,24 @@ def test_dependency_extras_ok(tmp_path):
     assert "APP010" not in failed_rules(rep)
 
 
-def test_requirements_txt_not_allowed(tmp_path):
+def test_requirements_txt_missing_fails(tmp_path):
+    # Without requirements.txt uv builds the app from pyproject.toml and there is no streamlit
     root = make_repo(tmp_path)
-    rc, rep = run(root, [make_app(root, extra={"requirements.txt": ""})])
+    rc, rep = run(root, [make_app(root, deps=(), req=None)], allow_packages=False)
     assert rc == 1 and "APP010" in failed_rules(rep)
+
+
+@pytest.mark.parametrize("req", ["plotly\n", "streamlit==1.50.0\n"])
+def test_requirements_txt_with_packages_fails_without_pypi(tmp_path, req):
+    root = make_repo(tmp_path)
+    rc, rep = run(root, [make_app(root, deps=(), req=req)], allow_packages=False)
+    assert rc == 1 and "APP010" in failed_rules(rep)
+
+
+def test_requirements_txt_comment_only_passes(tmp_path):
+    root = make_repo(tmp_path)
+    rc, rep = run(root, [make_app(root, deps=(), req="# empty on purpose\n")], allow_packages=False)
+    assert rc == 0, rep
 
 
 @pytest.mark.parametrize("content", ["[project\n", "[tool.x]\na = 1\n", "[project]\ndependencies = []\n"])
