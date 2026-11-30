@@ -85,7 +85,7 @@ Say at the start: *"Hoy enseñamos solo DEV. PRD funcionará igual, con un PR de
    > Only create the files; don't deploy it.
 3. Show what CoCo does because of the skill:
    - asks/confirms team, name and access model (owner's rights);
-   - creates the 6 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml` (no dependencies),
+   - creates the 6 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml` (only `streamlit[snowflake]`),
      `.streamlit/config.toml`, `README.md`;
    - the folder becomes a Snowsight Streamlit project: open `streamlit_app.py` and press **Run** to try it
      (a private development app, nothing is deployed). *"Lo puede probar, pero no desplegar."*

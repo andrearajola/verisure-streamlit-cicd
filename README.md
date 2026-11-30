@@ -20,7 +20,7 @@ Snowflake account: Verisure DEV (GitHub repo variable `SNOWFLAKE_ACCOUNT`), data
 | Service user (OIDC, GitHub environment `dev`) | `SVC_STREAMLIT_CICD_DEV` |
 | Compute pool (shared by all apps) | `SYSTEM_COMPUTE_POOL_CPU` |
 | Warehouse | `VWH_STREAMLIT` (per team in `config/teams.yml`) |
-| PyPI access | none: `pyproject.toml` dependencies must be empty (no `requirements.txt`) |
+| PyPI access | none: `pyproject.toml` dependencies = `["streamlit[snowflake]"]` only, no version (no `requirements.txt`) |
 | Access model | owner's rights |
 
 ## Layout
