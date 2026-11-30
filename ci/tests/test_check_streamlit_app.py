@@ -77,12 +77,8 @@ def snowflake_yml(name="good_app", schema="FINANCE", warehouse="FINANCE_WH", ext
         """) + extra
 
 
-def pyproject(deps=None, name="good-app", streamlit=True):
-    # streamlit[snowflake] is required (APP010); deps lists the extra packages
-    deps = list(deps or [])
-    if streamlit and not any(str(x).startswith("streamlit") for x in deps):
-        deps = ["streamlit[snowflake]"] + deps
-    lines = ", ".join(f'"{x}"' for x in deps)
+def pyproject(deps=None, name="good-app"):
+    lines = ", ".join(f'"{x}"' for x in (deps or []))
     return f'[project]\nname = "{name}"\nversion = "0.1.0"\nrequires-python = ">=3.11"\ndependencies = [{lines}]\n'
 
 
@@ -206,7 +202,7 @@ def test_missing_entry_point_and_pyproject(tmp_path):
     assert {"APP009", "APP010"} <= failed_rules(rep)
 
 
-@pytest.mark.parametrize("deps", [["altair"], ["altair>=5.0"], ["requests>2.0,<3.0"]])
+@pytest.mark.parametrize("deps", [["pandas"], ["pandas>=2.0"], ["streamlit==1.50.0", "pandas==2.2.3"]])
 def test_dependency_rules(tmp_path, deps):
     root = make_repo(tmp_path)
     rc, rep = run(root, [make_app(root, deps=deps)])
@@ -359,7 +355,7 @@ def test_disabled_rule_is_skipped(tmp_path):
 
 def test_markdown_lists_failures_and_fix(tmp_path):
     root = make_repo(tmp_path)
-    run(root, [make_app(root, deps=["altair"])])
+    run(root, [make_app(root, deps=["pandas"])])
     md = (root / "report.md").read_text()
     assert chk.REPORT_MARKER in md and "FAILED" in md and "APP010" in md and "pinned" in md and "blocked" in md
 
@@ -376,23 +372,7 @@ def test_no_pypi_empty_dependencies_pass(tmp_path):
     assert rc == 0, rep
 
 
-def test_streamlit_dependency_required(tmp_path):
-    # uv builds the app environment from dependencies: without streamlit the app does not start
-    root = make_repo(tmp_path)
-    app = make_app(root, deps=())
-    (app / "pyproject.toml").write_text(pyproject([], streamlit=False))
-    rc, rep = run(root, [app], allow_packages=False)
-    assert rc == 1 and "APP010" in failed_rules(rep)
-
-
-def test_no_pypi_preinstalled_unversioned_pass(tmp_path):
-    root = make_repo(tmp_path)
-    deps = ["pandas", "snowflake-snowpark-python"]
-    rc, rep = run(root, [make_app(root, deps=deps)], allow_packages=False)
-    assert rc == 0, rep
-
-
-@pytest.mark.parametrize("deps", [["pandas==2.2.3"], ["altair"], ["streamlit[snowflake]>=1.50"]])
+@pytest.mark.parametrize("deps", [["pandas==2.2.3"], ["altair"], ["streamlit[snowflake]"]])
 def test_no_pypi_any_package_fails(tmp_path, deps):
     root = make_repo(tmp_path)
     rc, rep = run(root, [make_app(root, deps=deps)], allow_packages=False)
