@@ -31,6 +31,7 @@ REPORT_MARKER = "<!-- streamlit-standards-report -->"
 
 APP_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,39}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9_$-]{1,255}$")   # same as ci/deploy_app.py role_name(); SSO roles contain '-'
 PIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.!+*_-]+(\s*;.*)?$")
 CONN_RE = re.compile(r"""st\.connection\(\s*["']snowflake(-callers-rights)?["']""")
 SECRET_PATTERNS = [
@@ -101,6 +102,29 @@ class Checker:
         elif base == "main" and head != "dev":
             details.append(f"pull requests into main must come from dev, not '{head}'")
         self.report("BR001", "(branch)", details)
+
+    # -- config/teams.yml ------------------------------------------------
+    def check_teams(self) -> None:
+        """CFG001: every team has its own deploy_role that follows the naming convention."""
+        r = self.rule("CFG001")
+        pattern = str(r.get("deploy_role_pattern", ""))
+        details: list[str] = []
+        owners: dict[str, str] = {}
+        for team, cfg in self.teams.items():
+            role = str((cfg or {}).get("deploy_role") or "").strip()
+            if not role:
+                details.append(f"{team}: deploy_role is missing")
+                continue
+            if not ROLE_NAME_RE.match(role):
+                details.append(f"{team}: '{role}' is not a valid role name")
+                continue
+            expected = pattern.replace("{TEAM}", str(team).upper()) if pattern else ""
+            if expected and role.upper() != expected.upper():
+                details.append(f"{team}: deploy_role '{role}' should be '{expected}'")
+            if role.upper() in owners:
+                details.append(f"{team}: deploy_role '{role}' is already used by {owners[role.upper()]}")
+            owners.setdefault(role.upper(), str(team))
+        self.report("CFG001", "config/teams.yml", details)
 
     # -- app -----------------------------------------------------------
     def check_app(self, app_dir: Path) -> None:
@@ -335,6 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     standards = yaml.safe_load(Path(a.standards).read_text(encoding="utf-8")) or {}
     chk = Checker(root, standards, yaml.safe_load(teams_file.read_text(encoding="utf-8")) or {})
     chk.check_branch(a.head_branch, a.base_branch)
+    chk.check_teams()
     for app in a.apps:
         p = Path(app)
         p = p if p.is_absolute() else root / p
