@@ -200,11 +200,23 @@ class Checker:
         main = app_dir / "streamlit_app.py"
         self.report("APP009", label, [] if main.is_file() else ["streamlit_app.py not found"])
 
-        # APP010 dependencies: pyproject.toml only (requirements.txt is not used)
+        # APP010 dependencies. The container runtime reads requirements.txt before pyproject.toml.
+        # An empty requirements.txt = use the runtime's own packages (streamlit, pandas, snowpark).
+        # Without it, uv builds the environment from pyproject.toml and the app has no streamlit.
         d = []
         allow_packages = self.rule("APP010").get("allow_packages", True)
-        if (app_dir / "requirements.txt").is_file():
-            d.append("requirements.txt is not used: declare dependencies in pyproject.toml")
+        req = app_dir / "requirements.txt"
+        if not req.is_file():
+            d.append("requirements.txt not found: add an empty requirements.txt (without it the app does not start)")
+        else:
+            for line in req.read_text(encoding="utf-8").splitlines():
+                line = line.split("#")[0].strip()
+                if not line:
+                    continue
+                if not allow_packages:
+                    d.append(f"requirements.txt: '{line}': no PyPI access, requirements.txt must be empty")
+                elif not PIN_RE.match(line):
+                    d.append(f"requirements.txt: '{line}' is not pinned with ==")
         pyproject = app_dir / "pyproject.toml"
         if not pyproject.is_file():
             d.append("pyproject.toml not found")

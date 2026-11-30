@@ -5,7 +5,7 @@ Snowflake account: Verisure DEV (GitHub repo variable `SNOWFLAKE_ACCOUNT`), data
 
 ## How it works
 1. A developer builds an app in `apps/<team>/<app_name>/` with CoCo and the skill
-   `/streamlit-app-standards` (6 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml`,
+   `/streamlit-app-standards` (7 files: `streamlit_app.py`, `app.yml`, `snowflake.yml`, `pyproject.toml`, `requirements.txt`,
    `.streamlit/config.toml`, `README.md`). The folder is a Snowsight Streamlit project, so the Git
    workspace shows **Run** (private development app); deploys only go through the CI/CD.
 2. Pull request into `dev`: GitHub runs the standards checklist, posts a comment with what failed and
@@ -20,7 +20,7 @@ Snowflake account: Verisure DEV (GitHub repo variable `SNOWFLAKE_ACCOUNT`), data
 | Service user (OIDC, GitHub environment `dev`) | `SVC_STREAMLIT_CICD_DEV` |
 | Compute pool (shared by all apps) | `SYSTEM_COMPUTE_POOL_CPU` |
 | Warehouse | `VWH_STREAMLIT` (per team in `config/teams.yml`) |
-| PyPI access | none: `pyproject.toml` dependencies must be empty (no `requirements.txt`) |
+| PyPI access | none: empty `requirements.txt` + `pyproject.toml` with `dependencies = []` (the runtime's own packages) |
 | Access model | owner's rights |
 
 ## Layout

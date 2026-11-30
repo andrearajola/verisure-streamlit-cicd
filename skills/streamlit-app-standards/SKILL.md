@@ -42,7 +42,7 @@ Connect with `st.connection("snowflake")`.
 If a team later allows `caller` (each viewer sees only their own rows), the extra rules in
 section 4 apply.
 
-### 3. Scaffold `apps/<team>/<app_name>/` (6 files)
+### 3. Scaffold `apps/<team>/<app_name>/` (7 files)
 The folder must be a Snowsight Streamlit project, so the workspace shows **Run**.
 - `streamlit_app.py`: the entry point.
 - `README.md`: what the app does, the data used, and a contact.
@@ -73,13 +73,15 @@ entities:
     artifacts:
       - streamlit_app.py
       - pyproject.toml
+      - requirements.txt
       - .streamlit/config.toml
 ```
-- `pyproject.toml`: **no dependencies, not even streamlit**. There is no PyPI access in this
-  environment: anything listed makes the install fail and the app does not start ("No module named
-  'streamlit'"). The runtime
-  already has `streamlit`, `pandas` and `snowflake-snowpark-python`. Use only those. Don't create
-  `requirements.txt`.
+- `requirements.txt`: **an empty file**. The runtime reads it before `pyproject.toml`; empty means
+  "use the runtime's own packages". Without it the app does not start ("No module named
+  'streamlit'"). Never write anything in it: there is no PyPI access.
+- `pyproject.toml`: **no dependencies, not even streamlit** (Snowsight needs the file for the
+  project; listing a package makes the install fail). The runtime
+  already has `streamlit`, `pandas` and `snowflake-snowpark-python`. Use only those.
 ```toml
 [project]
 name = "<app-name>"
