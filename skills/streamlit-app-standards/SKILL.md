@@ -134,8 +134,26 @@ review the files against sections 3 and 4 yourself (in particular `snowflake.yml
 2. Push and open a PR into `dev`. The checklist runs and comments on the PR; errors block the merge.
 3. On merge, GitHub deploys the app to `DB_STREAMLIT.<TEAM>.<APP_NAME>` (DEV) with no secrets
    (OIDC), on the shared compute pool and the team warehouse, then verifies it.
-4. The team engineer role gets access to the app on every deploy.
+4. The team DEVELOPER role (`AZ-SF-<TEAM>-STREAMLIT-DEVELOPER`) gets access to the app on every deploy.
+
+### 7. If Run fails in the workspace
+Errors like `Failed to get the version of the Streamlit library` or `No module named 'streamlit'`
+(in Logs: `Application dependencies installation failed`) mean the app's environment has no
+Streamlit. The fix is never to add packages. In this order:
+1. Check the files: `requirements.txt` exists and is empty, `pyproject.toml` has
+   `dependencies = []`, and there is no `uv.lock` (delete it if there is one). Run the checklist.
+2. Rebuild the development app: the container can keep a failed install even after the files are
+   fixed. In **Settings**, change any setting (for example select an artifact repository), **Save**,
+   change it back (none), **Save**, then **Run**. Before committing, check that `snowflake.yml` has
+   no `artifact_repositories` (the checklist blocks it).
+3. If it still fails, ask the developer for the first lines of **Logs** (`uv install output`).
+
+Never suggest, for this error: adding `streamlit` or any package to `pyproject.toml` or
+`requirements.txt`, version ranges, network rules, external access integrations, artifact
+repositories, or a redeploy. There is no PyPI access, and the CI/CD only deploys merged code.
+Other errors (SQL, permissions, Python): fix the code and run the checklist again.
 
 ## Stopping points
 - Before scaffolding: confirm the team, app name and access model.
 - After the checklist: show the result. Don't continue to a push while there are errors.
+- Never change dependencies, network access or deploy settings to make Run work (section 7).

@@ -205,6 +205,8 @@ class Checker:
         # Without it, uv builds the environment from pyproject.toml and the app has no streamlit.
         d = []
         allow_packages = self.rule("APP010").get("allow_packages", True)
+        if (app_dir / "uv.lock").is_file():
+            d.append("uv.lock must not be committed: it is left by a failed install and keeps the app from starting; delete it")
         req = app_dir / "requirements.txt"
         if not req.is_file():
             d.append("requirements.txt not found: add an empty requirements.txt (without it the app does not start)")
@@ -362,6 +364,10 @@ class Checker:
                 d.append(f"{env_key}: runtime_name is '{t.get('runtime_name')}', expected a container runtime")
             if t.get("grants"):
                 d.append(f"{env_key}: grants are not allowed here (Share in Snowsight); list roles in app.yml viewers")
+            # The CI/CD does not attach these: an app that needs them works in Run and breaks once deployed
+            for k in ("artifact_repositories", "external_access_integrations"):
+                if t.get(k):
+                    d.append(f"{env_key}: {k} is not allowed (no extra packages or network access); remove it")
         return d
 
     def _callers_rights(self, rights: str, main: Path, py_src: dict) -> list[str]:
