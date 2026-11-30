@@ -70,6 +70,8 @@ entities:
     query_warehouse: VWH_STREAMLIT  # team warehouse in teams.yml
     compute_pool: SYSTEM_COMPUTE_POOL_CPU   # envs.yml dev.compute_pool
     runtime_name: SYSTEM$ST_CONTAINER_RUNTIME_PY3_11
+    artifact_repositories:
+      - snowflake.snowpark.pypi_shared_repository   # envs.yml dev.artifact_repository
     artifacts:
       - streamlit_app.py
       - pyproject.toml
@@ -142,15 +144,16 @@ Errors like `Failed to get the version of the Streamlit library` or `No module n
 Streamlit. The fix is never to add packages. In this order:
 1. Check the files: `requirements.txt` exists and is empty, `pyproject.toml` has
    `dependencies = []`, and there is no `uv.lock` (delete it if there is one). Run the checklist.
-2. Rebuild the development app: the container can keep a failed install even after the files are
-   fixed. In **Settings**, change any setting (for example select an artifact repository), **Save**,
-   change it back (none), **Save**, then **Run**. Before committing, check that `snowflake.yml` has
-   no `artifact_repositories` (the checklist blocks it).
+2. Attach the artifact repository to the development app: **Settings** → **Artifact repositories**
+   → `SNOWFLAKE.SNOWPARK.PYPI_SHARED_REPOSITORY` → **Save settings**, then **Run**. Without it the
+   container can't build its environment. It is Snowflake's own mirror (no internet, no
+   integration) and the CI/CD attaches the same one on deploy. `snowflake.yml` must list exactly
+   this repository (`snowflake.snowpark.pypi_shared_repository`); the checklist checks it.
 3. If it still fails, ask the developer for the first lines of **Logs** (`uv install output`).
 
 Never suggest, for this error: adding `streamlit` or any package to `pyproject.toml` or
-`requirements.txt`, version ranges, network rules, external access integrations, artifact
-repositories, or a redeploy. There is no PyPI access, and the CI/CD only deploys merged code.
+`requirements.txt`, version ranges, network rules, external access integrations, another
+artifact repository, or a redeploy. There is no PyPI access, and the CI/CD only deploys merged code.
 Other errors (SQL, permissions, Python): fix the code and run the checklist again.
 
 ## Stopping points
