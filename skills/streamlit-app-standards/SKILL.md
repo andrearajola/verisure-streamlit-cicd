@@ -75,9 +75,9 @@ entities:
       - pyproject.toml
       - .streamlit/config.toml
 ```
-- `pyproject.toml`: **only `streamlit[snowflake]`, without a version**. The container builds the app
-  environment from this list, so without it the app does not start ("Failed to get the version of the
-  Streamlit library"). There is no PyPI access in this environment; the runtime
+- `pyproject.toml`: **no dependencies, not even streamlit**. There is no PyPI access in this
+  environment: anything listed makes the install fail and the app does not start ("No module named
+  'streamlit'"). The runtime
   already has `streamlit`, `pandas` and `snowflake-snowpark-python`. Use only those. Don't create
   `requirements.txt`.
 ```toml
@@ -85,7 +85,7 @@ entities:
 name = "<app-name>"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["streamlit[snowflake]"]   # pre-installed: no version (no PyPI access)
+dependencies = []
 ```
 - `.streamlit/config.toml`: Streamlit settings; it can stay almost empty:
 ```toml

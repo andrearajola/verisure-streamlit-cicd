@@ -35,8 +35,6 @@ REPORT_MARKER = "<!-- streamlit-standards-report -->"
 
 APP_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,39}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
-STREAMLIT_DEP = "streamlit[snowflake]"
-PREINSTALLED = {"streamlit", "pandas", "snowflake-snowpark-python"}   # shipped with the container runtime
 ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9_$-]{1,255}$")   # same as ci/deploy_app.py role_name(); SSO roles contain '-'
 PIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.!+*_-]+(\s*;.*)?$")
 CONN_RE = re.compile(r"""st\.connection\(\s*["']snowflake(-callers-rights)?["']""")
@@ -226,19 +224,13 @@ class Checker:
                 if not isinstance(deps, list):
                     d.append("pyproject.toml: dependencies must be a list")
                     deps = []
-                # uv builds the app environment from this list: without streamlit the app does not start.
-                # Pre-installed packages are listed without a version (no PyPI: a version can't be installed).
-                pkgs = [re.split(r"[\[=<>!~; ]", str(x).strip(), maxsplit=1)[0].lower() for x in deps]
-                if "streamlit" not in pkgs:
-                    d.append(f"dependencies must include '{STREAMLIT_DEP}' (without it the app does not start)")
-                for dep, pkg in zip((str(x).strip() for x in deps), pkgs):
-                    unversioned = not re.search(r"[=<>!~]", dep)
-                    if pkg in PREINSTALLED:
-                        if unversioned or allow_packages:
-                            continue
-                        d.append(f"'{dep}': no PyPI access, list pre-installed packages without a version")
-                    elif not allow_packages:
-                        d.append(f"'{dep}': no PyPI access in this environment, only {', '.join(sorted(PREINSTALLED))}")
+                for dep in deps:
+                    dep = str(dep).strip()
+                    pkg = re.split(r"[\[=<>!~; ]", dep, maxsplit=1)[0].lower()
+                    if not allow_packages:
+                        d.append(f"'{dep}': no PyPI access, dependencies must be empty (even streamlit: the install fails and the app does not start)")
+                    elif pkg == "streamlit":
+                        d.append(f"'{dep}': do not list streamlit (the container runtime provides it)")
                     elif not PIN_RE.match(dep):
                         d.append(f"'{dep}' is not pinned with ==")
             elif project is None and not d:
