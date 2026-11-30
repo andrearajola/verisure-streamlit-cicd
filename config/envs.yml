@@ -11,9 +11,6 @@ dev:
   deploy_role: STREAMLIT_CICD_DEV   # one role creates and owns every app (no <TEAM>_STREAMLIT_OWNER roles)
   compute_pool: SYSTEM_COMPUTE_POOL_CPU   # shared by all apps (no pool per team)
   pypi_eai: ""                      # no external access integration: apps can't install packages
-  # Snowflake-managed PyPI mirror (no EAI, no internet). Attached to every app so the container can
-  # build its environment; extra packages stay blocked by the checklist (APP010).
-  artifact_repository: snowflake.snowpark.pypi_shared_repository
   create_schema: true               # the pipeline role creates the team schema + stage if missing
   viewer_roles: [AZ-SF-BIGROUP-DBA] # can open every app in this environment (pilot)
   # Skill CI/CD: release email on every new skill version (addresses must be in the

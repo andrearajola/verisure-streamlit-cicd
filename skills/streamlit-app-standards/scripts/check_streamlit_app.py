@@ -364,14 +364,10 @@ class Checker:
                 d.append(f"{env_key}: runtime_name is '{t.get('runtime_name')}', expected a container runtime")
             if t.get("grants"):
                 d.append(f"{env_key}: grants are not allowed here (Share in Snowsight); list roles in app.yml viewers")
-            # Artifact repository: exactly the one in envs.yml (the CI/CD attaches the same one).
-            want_repo = str((env or {}).get("artifact_repository") or "").lower()
-            got_repos = [str(x).lower() for x in (t.get("artifact_repositories") or [])]
-            if got_repos != ([want_repo] if want_repo else []):
-                d.append(f"{env_key}: artifact_repositories is {t.get('artifact_repositories')}, expected "
-                         + (f"[{want_repo}]" if want_repo else "none"))
-            if t.get("external_access_integrations"):
-                d.append(f"{env_key}: external_access_integrations is not allowed (no network access); remove it")
+            # The CI/CD does not attach these: an app that needs them works in Run and breaks once deployed
+            for k in ("artifact_repositories", "external_access_integrations"):
+                if t.get(k):
+                    d.append(f"{env_key}: {k} is not allowed (no extra packages or network access); remove it")
         return d
 
     def _callers_rights(self, rights: str, main: Path, py_src: dict) -> list[str]:
