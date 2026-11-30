@@ -37,10 +37,12 @@ FINANCE:
   folder: finance
   allowed_rights: [caller]
   warehouse: FINANCE_WH
+  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER
 COMERCIAL:
   folder: comercial
   allowed_rights: [owner]
   warehouse: COMERCIAL_WH
+  deploy_role: AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER
 """
 
 
@@ -453,3 +455,33 @@ def test_repo_apps_pass(tmp_path):
     # The apps in the repo are real Snowsight projects and must pass with the real config
     apps = sorted(str(p) for p in (REPO / "apps").glob("*/*") if p.is_dir())
     assert apps and chk.main(["--repo-root", str(REPO), "--json", str(tmp_path / "r.json")] + apps) == 0
+def _teams_repo(tmp_path, teams_yml):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "teams.yml").write_text(teams_yml)
+    return tmp_path
+
+
+def test_cfg001_good_teams_pass(tmp_path):
+    root = make_repo(tmp_path)
+    rc, rep = run(root)
+    assert rc == 0 and "CFG001" not in failed_rules(rep)
+
+
+@pytest.mark.parametrize("teams_yml, expect", [
+    ("FINANCE:\n  folder: finance\n", "missing"),
+    ("FINANCE:\n  folder: finance\n  deploy_role: 'bad role!'\n", "not a valid role name"),
+    ("FINANCE:\n  folder: finance\n  deploy_role: AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER\n", "should be"),
+    ("FINANCE:\n  folder: finance\n  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER\n"
+     "FIN2:\n  folder: fin2\n  deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER\n", "already used"),
+])
+def test_cfg001_bad_teams_fail(tmp_path, teams_yml, expect):
+    root = _teams_repo(tmp_path, teams_yml)
+    rc, rep = run(root)
+    errs = [f for f in rep["errors"] if f["rule"] == "CFG001"]
+    assert rc == 1 and errs and any(expect in d for d in errs[0]["details"]), rep
+
+
+def test_cfg001_pattern_is_case_insensitive(tmp_path):
+    root = _teams_repo(tmp_path, "Finance:\n  folder: finance\n  deploy_role: az-sf-finance-streamlit-deployer\n")
+    rc, rep = run(root)
+    assert "CFG001" not in failed_rules(rep)

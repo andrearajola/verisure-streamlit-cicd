@@ -138,7 +138,12 @@ def main() -> int:
     db = ident(env["database"], "database")
     team = ident(team, "team")
     app = ident(meta.get("name", ""), "app name")
-    if env.get("deploy_role"):
+    # teams.yml deploy_role (AZ-SF-<TEAM>-STREAMLIT-DEPLOYER) wins over the environment's single role.
+    # That role owns the team schema but not the database: the admin grants USAGE on the database.
+    team_deployer = bool(team_cfg.get("deploy_role"))
+    if team_deployer:
+        owner_role, users_role = role_name(str(team_cfg["deploy_role"]), "deploy role"), None
+    elif env.get("deploy_role"):
         owner_role, users_role = ident(env["deploy_role"], "deploy role"), None
     else:
         owner_role = ident(f"{team}_STREAMLIT_OWNER{sfx}", "owner role")
@@ -168,17 +173,18 @@ def main() -> int:
     if not a.verify_only:
         run_checklist(app_dir)
         if env.get("create_schema"):
-            snow.run(f"CREATE SCHEMA IF NOT EXISTS {db}.{team};\nCREATE STAGE IF NOT EXISTS {db}.{team}.APP_SRC;")
+            snow.run(f"CREATE SCHEMA IF NOT EXISTS {db}.{team} WITH MANAGED ACCESS;\nCREATE STAGE IF NOT EXISTS {db}.{team}.APP_SRC;")
         deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
-               grant_containers=bool(env.get("deploy_role")))
+               grant_containers=team_deployer or bool(env.get("deploy_role")), grant_db=not team_deployer)
     problems = verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit,
-                      check_commit=not a.verify_only)
+                      check_commit=not a.verify_only, check_schema=team_deployer)
     if problems:
         log("- **VERIFY FAILED**")
         for p in problems:
             log(f"  - {p}")
     else:
-        log("- verify: owner, compute pool, warehouse, runtime, commit and grants OK")
+        log("- verify: owner, compute pool, warehouse, runtime, commit and grants OK"
+            + (f" | schema {db}.{team} owned by {owner_role}, managed access" if team_deployer else ""))
     out = os.environ.get("GITHUB_STEP_SUMMARY")
     if out:
         with open(out, "a", encoding="utf-8") as f:
@@ -199,7 +205,7 @@ def _has_packages(app_dir: Path) -> bool:
 
 
 def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
-           grant_containers=False) -> None:
+           grant_containers=False, grant_db=True) -> None:
     # 1. Upload this commit's files to the team stage (one folder per app and commit)
     stage = f"@{db}.{team}.APP_SRC/{app.lower()}/{commit[:12]}"
     files = [p for p in sorted(app_dir.rglob("*")) if p.is_file()]
@@ -234,18 +240,27 @@ def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, righ
         log("- updated the app in place (new version, same URL, grants kept)")
 
     # 3. Viewers (app.yml viewers + envs.yml viewer_roles). Opening an app also needs USAGE on its
-    #    database and schema: granted here when the deploy role owns them (single-role setup).
+    #    database and schema: granted here for what the deploy role owns (a team DEPLOYER owns only
+    #    the schema; the database USAGE is granted once by the admin).
     for v in viewers:
         r = role_sql(v)
-        stmts = [f"GRANT USAGE ON DATABASE {db} TO ROLE {r};", f"GRANT USAGE ON SCHEMA {db}.{team} TO ROLE {r};"] \
-            if grant_containers else []
+        stmts = ([f"GRANT USAGE ON DATABASE {db} TO ROLE {r};"] if grant_containers and grant_db else []) + \
+            ([f"GRANT USAGE ON SCHEMA {db}.{team} TO ROLE {r};"] if grant_containers else [])
         snow.run("\n".join(stmts + [f"GRANT USAGE ON STREAMLIT {fqn} TO ROLE {r};"]))
     if viewers:
         log(f"- granted USAGE to {', '.join(viewers)}")
 
 
-def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit, check_commit) -> list[str]:
+def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit, check_commit,
+           check_schema=False) -> list[str]:
     problems = []
+    if check_schema:
+        # A team DEPLOYER must own its schema, and the schema must be managed access (only the owner grants)
+        s = (snow.run(f"SHOW SCHEMAS LIKE {sql_str(team)} IN DATABASE {db};") or [{}])[0]
+        if s.get("owner") != owner_role:
+            problems.append(f"schema {db}.{team} owner is {s.get('owner')}, expected {owner_role}")
+        if "MANAGED ACCESS" not in (s.get("options") or "").upper():
+            problems.append(f"schema {db}.{team} is not a managed access schema (options: {s.get('options')!r})")
     rows = snow.run(f"SHOW STREAMLITS LIKE {sql_str(app)} IN SCHEMA {db}.{team};")
     if not rows:
         return [f"{fqn} not found"]
