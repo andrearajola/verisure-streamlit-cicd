@@ -501,3 +501,17 @@ def test_cfg001_pattern_is_case_insensitive(tmp_path):
     root = _teams_repo(tmp_path, "Finance:\n  folder: finance\n  deploy_role: az-sf-finance-streamlit-deployer\n")
     rc, rep = run(root)
     assert "CFG001" not in failed_rules(rep)
+
+
+def test_uv_lock_not_allowed(tmp_path):
+    root = make_repo(tmp_path)
+    rc, rep = run(root, [make_app(root, deps=(), extra={"uv.lock": "version = 1\n"})], allow_packages=False)
+    assert rc == 1 and "APP010" in failed_rules(rep)
+
+
+@pytest.mark.parametrize("key", ["artifact_repositories", "external_access_integrations"])
+def test_snowflake_yml_extra_access_not_allowed(tmp_path, key):
+    root = make_repo(tmp_path)
+    yml = snowflake_yml(extra=f"    {key}:\n      - SOMETHING\n")
+    rc, rep = run(root, [make_app(root, sf_yml=yml)])
+    assert rc == 1 and "APP019" in failed_rules(rep)
