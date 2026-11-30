@@ -34,4 +34,4 @@ Snowflake account: Verisure DEV (GitHub repo variable `SNOWFLAKE_ACCOUNT`), data
 | `snowflake/00_admin_setup.sql` | one-time admin setup (already run) |
 | `snowflake/90_demo_data.sql` | test data for the sample apps |
 | `demo/DEMO.md`, `demo/reference/` | demo script (Snowsight + VS Code) and reference apps (`demo/reference/apps/`); never deployed |
-| `requirements-dev.txt`, `.vscode/` | local checklist and tests in VS Code |
+| `requirements-dev.txt`, `.vscode/` | local checklist and tests in VS Code; Run and Debug → "Streamlit: run this app" (F5) runs the open `streamlit_app.py` |
