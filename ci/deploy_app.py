@@ -176,13 +176,14 @@ def main() -> int:
         deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
                grant_containers=team_deployer or bool(env.get("deploy_role")), grant_db=not team_deployer)
     problems = verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit,
-                      check_commit=not a.verify_only)
+                      check_commit=not a.verify_only, check_schema=team_deployer)
     if problems:
         log("- **VERIFY FAILED**")
         for p in problems:
             log(f"  - {p}")
     else:
-        log("- verify: owner, compute pool, warehouse, runtime, commit and grants OK")
+        log("- verify: owner, compute pool, warehouse, runtime, commit and grants OK"
+            + (f" | schema {db}.{team} owned by {owner_role}, managed access" if team_deployer else ""))
     out = os.environ.get("GITHUB_STEP_SUMMARY")
     if out:
         with open(out, "a", encoding="utf-8") as f:
@@ -244,8 +245,16 @@ def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, righ
         log(f"- granted USAGE to {', '.join(viewers)}")
 
 
-def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit, check_commit) -> list[str]:
+def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit, check_commit,
+           check_schema=False) -> list[str]:
     problems = []
+    if check_schema:
+        # A team DEPLOYER must own its schema, and the schema must be managed access (only the owner grants)
+        s = (snow.run(f"SHOW SCHEMAS LIKE {sql_str(team)} IN DATABASE {db};") or [{}])[0]
+        if s.get("owner") != owner_role:
+            problems.append(f"schema {db}.{team} owner is {s.get('owner')}, expected {owner_role}")
+        if "MANAGED ACCESS" not in (s.get("options") or "").upper():
+            problems.append(f"schema {db}.{team} is not a managed access schema (options: {s.get('options')!r})")
     rows = snow.run(f"SHOW STREAMLITS LIKE {sql_str(app)} IN SCHEMA {db}.{team};")
     if not rows:
         return [f"{fqn} not found"]
