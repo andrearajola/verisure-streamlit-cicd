@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "skills" / "streamlit-app-standards" / "scripts" / "check_streamlit_app.py"
 RUNTIME = "SYSTEM$ST_CONTAINER_RUNTIME_PY3_11"
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+PREINSTALLED = {"streamlit", "pandas", "snowflake-snowpark-python"}   # same as check_streamlit_app.py
 ROLE_NAME = re.compile(r"^[A-Za-z0-9_$-]{1,255}$")   # roles from SSO/SCIM can contain '-'
 SUMMARY: list[str] = []
 
@@ -201,7 +202,12 @@ def _has_packages(app_dir: Path) -> bool:
     if not pyproject.exists():
         return False
     deps = (tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project") or {}).get("dependencies") or []
-    return bool(deps)
+    # Pre-installed packages without a version need no package index (streamlit[snowflake] is required)
+    for dep in (str(x).strip() for x in deps):
+        pkg = re.split(r"[\[=<>!~; ]", dep, maxsplit=1)[0].lower()
+        if pkg not in PREINSTALLED or re.search(r"[=<>!~]", dep):
+            return True
+    return False
 
 
 def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,

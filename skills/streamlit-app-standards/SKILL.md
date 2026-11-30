@@ -75,7 +75,9 @@ entities:
       - pyproject.toml
       - .streamlit/config.toml
 ```
-- `pyproject.toml`: **no dependencies**. There is no PyPI access in this environment; the runtime
+- `pyproject.toml`: **only `streamlit[snowflake]`, without a version**. The container builds the app
+  environment from this list, so without it the app does not start ("Failed to get the version of the
+  Streamlit library"). There is no PyPI access in this environment; the runtime
   already has `streamlit`, `pandas` and `snowflake-snowpark-python`. Use only those. Don't create
   `requirements.txt`.
 ```toml
@@ -83,7 +85,7 @@ entities:
 name = "<app-name>"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["streamlit[snowflake]"]   # pre-installed: no version (no PyPI access)
 ```
 - `.streamlit/config.toml`: Streamlit settings; it can stay almost empty:
 ```toml
@@ -113,8 +115,9 @@ pip install pyyaml==6.0.2   # once
 python skills/streamlit-app-standards/scripts/check_streamlit_app.py apps/<team>/<app_name> \
   --head-branch "$(git branch --show-current)" --base-branch dev
 ```
-If the skill was installed from the catalog, the script is in this skill's folder: run it with
-`--repo-root <path to the repo>`. If you can't run Python (for example in a Snowsight workspace),
+The script is always in the repo (`skills/streamlit-app-standards/scripts/`): run that copy from
+the repo root. **Never install this skill** (it is already shared with you; there is nothing to
+install) and never look for the script anywhere else. If you can't run Python,
 review the files against sections 3 and 4 yourself (in particular `snowflake.yml` and
 `pyproject.toml`); the PR runs the same checklist.
 

@@ -40,10 +40,10 @@ rules:
     severity: error
     fix: Name the main file streamlit_app.py at the root of the app folder.
   APP010:
-    title: pyproject.toml exists and its dependencies are empty (no PyPI access)
+    title: pyproject.toml exists and lists streamlit[snowflake] (no PyPI access)
     severity: error
     allow_packages: false            # no PyPI integration in the pilot; true = exact pins allowed
-    fix: Keep dependencies = [] in pyproject.toml (with name and version) and delete requirements.txt. The runtime already has streamlit, pandas and snowflake-snowpark-python; there is no PyPI access to install anything else.
+    fix: Use dependencies = ["streamlit[snowflake]"] in pyproject.toml (with name and version) and delete requirements.txt. Without streamlit the app does not start. Pre-installed packages (streamlit, pandas, snowflake-snowpark-python) go without a version; there is no PyPI access to install anything else.
   APP011:
     title: No get_active_session or _snowflake (container runtime)
     severity: error
