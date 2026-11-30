@@ -10,8 +10,6 @@ entities:
     query_warehouse: VWH_STREAMLIT
     compute_pool: SYSTEM_COMPUTE_POOL_CPU
     runtime_name: SYSTEM$ST_CONTAINER_RUNTIME_PY3_11
-    artifact_repositories:
-      - snowflake.snowpark.pypi_shared_repository
     artifacts:
       - streamlit_app.py
       - pyproject.toml

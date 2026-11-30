@@ -50,7 +50,6 @@ TEST_ENVS = """\
 dev:
   database: TEST_DB
   compute_pool: TEST_POOL
-  artifact_repository: snowflake.snowpark.pypi_shared_repository
 """
 
 
@@ -75,7 +74,6 @@ def snowflake_yml(name="good_app", schema="FINANCE", warehouse="FINANCE_WH", ext
             query_warehouse: {warehouse}
             compute_pool: TEST_POOL
             runtime_name: SYSTEM$ST_CONTAINER_RUNTIME_PY3_11
-            artifact_repositories: [snowflake.snowpark.pypi_shared_repository]
         """) + extra
 
 
@@ -445,7 +443,6 @@ def test_snowflake_yml_with_mixins_passes(tmp_path):
             query_warehouse: finance_wh
             compute_pool: TEST_POOL
             runtime_name: SYSTEM$ST_CONTAINER_RUNTIME_PY3_11
-            artifact_repositories: [snowflake.snowpark.pypi_shared_repository]
         entities:
           dev:
             type: streamlit
@@ -512,18 +509,9 @@ def test_uv_lock_not_allowed(tmp_path):
     assert rc == 1 and "APP010" in failed_rules(rep)
 
 
-def test_snowflake_yml_eai_not_allowed(tmp_path):
+@pytest.mark.parametrize("key", ["artifact_repositories", "external_access_integrations"])
+def test_snowflake_yml_extra_access_not_allowed(tmp_path, key):
     root = make_repo(tmp_path)
-    yml = snowflake_yml(extra="    external_access_integrations:\n      - SOMETHING\n")
+    yml = snowflake_yml(extra=f"    {key}:\n      - SOMETHING\n")
     rc, rep = run(root, [make_app(root, sf_yml=yml)])
     assert rc == 1 and "APP019" in failed_rules(rep)
-
-
-@pytest.mark.parametrize("old, new", [
-    ("    artifact_repositories: [snowflake.snowpark.pypi_shared_repository]\n", ""),
-    ("snowflake.snowpark.pypi_shared_repository", "other_db.other_schema.other_repo"),
-])
-def test_snowflake_yml_artifact_repository_must_match(tmp_path, old, new):
-    root = make_repo(tmp_path)
-    rc, rep = run(root, [make_app(root, sf_yml=snowflake_yml().replace(old, new))])
-    assert rc == 1 and "APP019" in failed_rules(rep), rep

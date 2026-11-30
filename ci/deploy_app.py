@@ -150,9 +150,6 @@ def main() -> int:
         users_role = ident(f"{team}_STREAMLIT_USERS{sfx}", "users role")
     pool = ident(env.get("compute_pool") or f"{team}_STREAMLIT_POOL{sfx}", "compute pool")
     wh = ident(meta.get("warehouse") or team_cfg["warehouse"], "warehouse")
-    repo = env.get("artifact_repository") or ""
-    if repo and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*){2}", repo):
-        sys.exit(f"invalid artifact_repository: {repo!r}")
     eai_name = env.get("pypi_eai", "STREAMLIT_PYPI_EAI")
     eai = ident(eai_name, "integration") if eai_name else None
     if not eai and a.verify_only is False and _has_packages(app_dir):
@@ -177,10 +174,10 @@ def main() -> int:
         run_checklist(app_dir)
         if env.get("create_schema"):
             snow.run(f"CREATE SCHEMA IF NOT EXISTS {db}.{team} WITH MANAGED ACCESS;\nCREATE STAGE IF NOT EXISTS {db}.{team}.APP_SRC;")
-        deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit, repo=repo,
+        deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
                grant_containers=team_deployer or bool(env.get("deploy_role")), grant_db=not team_deployer)
     problems = verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit,
-                      check_commit=not a.verify_only, check_schema=team_deployer, repo=repo)
+                      check_commit=not a.verify_only, check_schema=team_deployer)
     if problems:
         log("- **VERIFY FAILED**")
         for p in problems:
@@ -207,7 +204,7 @@ def _has_packages(app_dir: Path) -> bool:
     return bool(deps)
 
 
-def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit, repo="",
+def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, rights, commit,
            grant_containers=False, grant_db=True) -> None:
     # 1. Upload this commit's files to the team stage (one folder per app and commit)
     stage = f"@{db}.{team}.APP_SRC/{app.lower()}/{commit[:12]}"
@@ -224,8 +221,6 @@ def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, righ
     comment = f"team={team}; rights={rights}; commit={commit}; owner={meta.get('owner_email', '')}; deployed_by=ci-cd"
     exists = snow.run(f"SHOW STREAMLITS LIKE {sql_str(app)} IN SCHEMA {db}.{team};")
     eai_prop = f"EXTERNAL_ACCESS_INTEGRATIONS = ({eai}) " if eai else ""
-    # Artifact repository: without it the container cannot build its environment (no streamlit)
-    eai_prop += f"ARTIFACT_REPOSITORIES = ({repo}) " if repo else ""
     props = (f"QUERY_WAREHOUSE = {wh} RUNTIME_NAME = '{RUNTIME}' COMPUTE_POOL = {pool} "
              f"{eai_prop}TITLE = {sql_str(title)} COMMENT = {sql_str(comment)}")
     if not exists:
@@ -257,7 +252,7 @@ def deploy(snow, app_dir, fqn, db, team, app, pool, wh, eai, viewers, meta, righ
 
 
 def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, rights, commit, check_commit,
-           check_schema=False, repo="") -> list[str]:
+           check_schema=False) -> list[str]:
     problems = []
     if check_schema:
         # A team DEPLOYER must own its schema, and the schema must be managed access (only the owner grants)
@@ -267,12 +262,6 @@ def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, 
         if "MANAGED ACCESS" not in (s.get("options") or "").upper():
             problems.append(f"schema {db}.{team} is not a managed access schema (options: {s.get('options')!r})")
     rows = snow.run(f"SHOW STREAMLITS LIKE {sql_str(app)} IN SCHEMA {db}.{team};")
-    if rows and repo:
-        col = next((k for k in rows[0] if "artifact_repositor" in k.lower()), None)
-        if col is None:
-            problems.append(f"SHOW STREAMLITS has no artifact repositories column (columns: {sorted(rows[0])})")
-        elif repo.upper() not in str(rows[0].get(col) or "").upper():
-            problems.append(f"artifact repositories is {rows[0].get(col)!r}, expected {repo}")
     if not rows:
         return [f"{fqn} not found"]
     if rows[0].get("owner") != owner_role:
