@@ -1,0 +1,18 @@
+{
+  // Run and Debug (F5): open an app's streamlit_app.py, choose "Streamlit: run this app".
+  // Uses the repo .venv and the Snowflake connection VERISURE_DEV (~/.snowflake/connections.toml).
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Streamlit: run this app",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "streamlit",
+      "args": ["run", "${file}", "--server.headless", "false"],
+      "cwd": "${workspaceFolder}",
+      "env": { "SNOWFLAKE_DEFAULT_CONNECTION_NAME": "VERISURE_DEV" },
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "justMyCode": true
+    }
+  ]
+}
