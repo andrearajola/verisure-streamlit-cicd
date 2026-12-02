@@ -5,7 +5,6 @@ st.set_page_config(page_title="Ranking de regiones", layout="wide")
 st.title("Ranking de regiones")
 
 conn = st.connection("snowflake")
-conn.session().sql("USE WAREHOUSE VWH_STREAMLIT").collect()
 
 
 @st.cache_data(ttl=600)
