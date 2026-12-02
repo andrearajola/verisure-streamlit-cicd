@@ -7,7 +7,6 @@ import streamlit as st
 st.set_page_config(page_title="Pedidos por canal", layout="wide")
 conn = st.connection("snowflake")
 
-conn.session().sql("USE WAREHOUSE VWH_STREAMLIT").collect()
 
 @st.cache_data(ttl=600)
 def load_orders():
