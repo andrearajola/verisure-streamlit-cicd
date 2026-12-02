@@ -281,13 +281,16 @@ def verify(snow, fqn, db, team, app, owner_role, users_role, pool, wh, viewers, 
         if r not in usage:
             problems.append(f"role {r} has no USAGE on the app")
     if rights == "caller":
-        # SHOW CALLER GRANTS only lists objects the role itself has a privilege on. The owner role has
-        # no SELECT on the data (by design), so it only sees its warehouse caller grant, which
-        # onboard_team.sh ... caller grants together with the data caller grants.
-        cg = snow.run(f"SHOW CALLER GRANTS TO ROLE {owner_role};", check=False) or []
-        if not any(g.get("granted_on") == "WAREHOUSE" and (g.get("name") or "").upper() == wh for g in cg):
-            problems.append(f"rights=caller but {owner_role} has no caller grants (warehouse {wh}): "
-                            "ask the admin to run onboard_team.sh ... caller")
+        # SHOW CALLER GRANTS only lists objects the role itself has a privilege on: the DEPLOYER has
+        # USAGE on the warehouse, so its warehouse caller grant is the one we can always see.
+        # The admin grants them with snowflake/06_caller_grants.sql (needs MANAGE CALLER GRANTS).
+        cg = snow.run(f"SHOW CALLER GRANTS TO ROLE {role_sql(owner_role)};", check=False)
+        if cg is None:
+            problems.append(f"rights=caller: SHOW CALLER GRANTS TO ROLE {owner_role} failed")
+        elif not any(str(g.get("granted_on") or "").upper() == "WAREHOUSE"
+                     and str(g.get("name") or "").strip('"').upper() == wh for g in cg):
+            problems.append(f"rights=caller but {owner_role} has no caller grant on warehouse {wh}: "
+                            "ask the admin to run snowflake/06_caller_grants.sql")
     return problems
 
 

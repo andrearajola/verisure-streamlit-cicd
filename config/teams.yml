@@ -12,7 +12,7 @@
 #   envs.yml deploy_role for the team's apps.
 FINANCE:
   folder: finance
-  allowed_rights: [owner]
+  allowed_rights: [owner, caller]   # caller: needs snowflake/06_caller_grants.sql
   warehouse: VWH_STREAMLIT
   viewer_roles: [AZ-SF-FINANCE-STREAMLIT-DEVELOPER]
   deploy_role: AZ-SF-FINANCE-STREAMLIT-DEPLOYER
