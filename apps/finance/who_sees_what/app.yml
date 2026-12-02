@@ -1,0 +1,6 @@
+name: who_sees_what
+title: Qué ve cada usuario
+description: Shows the viewer's user and role, and sales with the viewer's own permissions.
+owner_email: andrea.rajola@external.verisure.com
+rights: caller          # restricted caller's rights: the app reads with the viewer's role
+viewers: []
