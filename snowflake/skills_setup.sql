@@ -29,7 +29,7 @@ CREATE FILE FORMAT IF NOT EXISTS <% db %>.SKILLS_CICD.FF_SKILL_TEXT
   TYPE = CSV FIELD_DELIMITER = NONE RECORD_DELIMITER = '\n'
   ESCAPE_UNENCLOSED_FIELD = NONE FIELD_OPTIONALLY_ENCLOSED_BY = NONE;
 
--- Release email to a fixed list of addresses (must be in the integration's ALLOWED_RECIPIENTS)
+-- Release email to a list of addresses (users of the account with a verified email)
 CREATE OR REPLACE PROCEDURE <% db %>.SKILLS_CICD.SP_SKILL_NOTIFY(
   P_EXT STRING, P_SKILL STRING, P_DESC STRING, P_COMMIT STRING, P_TO STRING)
 RETURNS STRING

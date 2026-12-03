@@ -4,7 +4,8 @@
   sync_skills.py --env dev --commit <sha>
 
 Runs as the environment's deploy_role (config/envs.yml), on the team warehouse of the first team.
-Release emails go to envs.yml skill_notify (addresses must be in SKILLS_EMAIL_INT ALLOWED_RECIPIENTS).
+Release emails go to envs.yml skill_notify plus, with skill_notify_role_users, the users who hold a skill role
+(verified emails; the pipeline role needs SNOWFLAKE.SECURITY_VIEWER).
 Same connection rules as deploy_app.py (SNOW_CONN_ARGS, default -x). Exit 1 if any skill FAILED.
 """
 from __future__ import annotations
@@ -20,6 +21,28 @@ from deploy_app import Snow, ident, load_yaml, role_name, role_sql, sql_str  # n
 
 ROOT = Path(__file__).resolve().parents[1]
 EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$")
+
+
+def role_user_emails(snow: Snow, env: dict) -> list[str]:
+    """envs.yml skill_notify_role_users: also email the users who hold a skill role (the skill reader
+    role STREAMLIT_APP_STANDARDS_SKILL_DEV and skill_reader_roles). Direct user grants only. Needs
+    SNOWFLAKE.SECURITY_VIEWER on the pipeline role (ACCOUNT_USAGE, up to ~2 h latency); if the query
+    fails, only the skill_notify list is used."""
+    if not env.get("skill_notify_role_users"):
+        return []
+    roles = ["STREAMLIT_APP_STANDARDS_SKILL_DEV"] + [role_name(str(r), "skill reader role")
+                                                   for r in (env.get("skill_reader_roles") or [])]
+    rows = snow.run(
+        "SELECT DISTINCT u.EMAIL FROM SNOWFLAKE.ACCOUNT_USAGE.GRANTS_TO_USERS g "
+        "JOIN SNOWFLAKE.ACCOUNT_USAGE.USERS u ON u.NAME = g.GRANTEE_NAME AND u.DELETED_ON IS NULL "
+        "WHERE g.DELETED_ON IS NULL AND NOT COALESCE(u.DISABLED::BOOLEAN, FALSE) AND u.EMAIL IS NOT NULL "
+        f"AND g.ROLE IN ({', '.join(sql_str(r) for r in roles)});", check=False)
+    if rows is None:
+        print("::warning::could not read the users of the skill roles (SNOWFLAKE.SECURITY_VIEWER missing?): "
+              "only skill_notify gets the email")
+        return []
+    emails = [str(r.get("EMAIL") or "").strip() for r in rows]
+    return [e for e in emails if EMAIL.match(e)]
 
 
 def main() -> int:
@@ -44,6 +67,8 @@ def main() -> int:
         sys.exit(f"invalid email address in skill_notify: {bad}")
 
     snow = Snow(role, wh)
+    notify = sorted(set(notify) | set(role_user_emails(snow, env)), key=str.lower)
+    print(f"release email recipients: {len(notify)}")
     stage = f"@{db}.SKILLS_CICD.SKILL_SRC/{branch}"
     files = [p for p in sorted((ROOT / "skills").rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
     stmts = [f"REMOVE {stage}/;"]  # deleted files in git must disappear from the stage

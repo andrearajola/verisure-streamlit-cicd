@@ -39,7 +39,7 @@ Nadie despliega a mano. Lo que hay en `DB_STREAMLIT` siempre viene de una PR rev
 | Usuario `SVC_STREAMLIT_CICD_<ENV>` | usuario de servicio de GitHub Actions. Sin contraseña: OIDC (Workload Identity Federation) |
 | Network policy `NP_GITHUB_ACTIONS` | ese usuario solo se puede usar desde GitHub Actions |
 | Solo DEV: integración `GIT_GITHUB` | Git workspaces en Snowsight (app de GitHub de Snowflake, OAuth) |
-| Solo DEV: integración `SKILLS_EMAIL_INT` y rol `STREAMLIT_APP_STANDARDS_SKILL_DEV` | aviso por email y acceso a cada versión nueva de la skill |
+| Solo DEV: integración `SKILLS_EMAIL_INT` y rol `STREAMLIT_APP_STANDARDS_SKILL_DEV` | acceso a cada versión nueva de la skill y aviso por email a los usuarios con los roles de la skill |
 
 ### 2.2 Roles por equipo (en cada cuenta)
 
@@ -67,7 +67,7 @@ Jerarquía: `DEPLOYER` → hereda `DEVELOPER` → hereda el rol analyst del equi
 | --- | --- | --- |
 | `pr-checks` | cada PR a `dev` o `main` | checklist de estándares + tests; comenta en la PR; bloquea si hay errores |
 | `deploy-apps` | merge en `dev` (DEV) o `main` (PRD); también manual | despliega las apps cambiadas como el DEPLOYER del equipo y las verifica |
-| `sync-skills` | merge en `dev` que cambia `skills/` | publica la nueva versión de la skill en DEV y avisa por email |
+| `sync-skills` | merge en `dev` que cambia `skills/` | publica la nueva versión de la skill en DEV y avisa por email a quien tiene los roles de la skill |
 | `connection-test` | manual (dev o prd) | prueba el login OIDC y lo que ve el rol |
 | `permissions-check` | manual (DEV) | comprueba la integración de email y el rol de la skill |
 | `demo-data` | manual (DEV) | crea los datos de prueba `DB_STREAMLIT.DEMO_DATA` |
@@ -87,7 +87,8 @@ Jerarquía: `DEPLOYER` → hereda `DEVELOPER` → hereda el rol analyst del equi
 - **Snowflake**: un administrador con `ACCOUNTADMIN` en cada cuenta (solo para la instalación).
 - **GitHub**: una organización o cuenta de Verisure en github.com, y un administrador del repositorio.
 - **Entra ID**: si los roles `AZ-SF-*` se crean desde Entra ID (SCIM), crear los grupos antes de la sección 5.
-- **Correo de plataforma** para los avisos de la skill (DEV).
+- **Correo de plataforma** para los avisos de la skill (DEV). Los ingenieros deben tener el **email verificado** en
+  Snowflake (perfil de usuario) para recibir los avisos.
 
 ---
 
@@ -110,8 +111,7 @@ Orden: **DEV primero**, probarlo, y después **PRD**.
    ```
 3. En **Settings → General**, poner `dev` como rama por defecto.
 4. En `.github/CODEOWNERS`, cambiar el usuario por el equipo de plataforma (por ejemplo `@<ORG>/plataforma-datos`).
-5. En `config/envs.yml`, cambiar `dev.skill_notify` por el correo de plataforma (el mismo que se pone en
-   `ALLOWED_RECIPIENTS` de la integración `SKILLS_EMAIL_INT`, sección 4.4).
+5. En `config/envs.yml`, cambiar `dev.skill_notify` por el correo de plataforma.
 
 ### 4.2 Entornos de GitHub
 
@@ -155,12 +155,18 @@ marcadores `<...>` (el SQL completo está también en el **Anexo A**):
 
 | Cuenta | Fichero | Marcadores |
 | --- | --- | --- |
-| `BL35257-BI_GROUP_DEV` | `snowflake/01_platform_DEV.sql` | `<GITHUB_OIDC_SUBJECT_DEV>`, `<GITHUB_ORG>`, `<email-plataforma@verisure.com>` |
+| `BL35257-BI_GROUP_DEV` | `snowflake/01_platform_DEV.sql` | `<GITHUB_OIDC_SUBJECT_DEV>`, `<GITHUB_ORG>` |
 | `BL35257-BI_GROUP` | `snowflake/01_platform_PRD.sql` | `<GITHUB_OIDC_SUBJECT_PRD>` |
 
 Qué crea: warehouse `VWH_STREAMLIT` (si no existe), base de datos `DB_STREAMLIT`, rol `STREAMLIT_CICD_<ENV>`,
 usuario de servicio con OIDC y su network policy. En DEV, además, la integración de Git, la de email y el rol
 de la skill.
+
+Avisos de la skill: la integración de email es **genérica** (sin lista de destinatarios). En cada versión nueva,
+el CI/CD envía el aviso a los usuarios que tienen el rol de la skill o un rol DEVELOPER (concedido directamente
+al usuario), más la lista `skill_notify` de `config/envs.yml`. Para leer esos usuarios, el rol del CI/CD tiene
+`SNOWFLAKE.SECURITY_VIEWER` (solo lectura de `ACCOUNT_USAGE`; los cambios pueden tardar hasta 2 horas en
+verse). Para desactivarlo: `skill_notify_role_users: false`.
 
 Si el warehouse o la base de datos ya existen con otro nombre, cambiar el nombre en el SQL, en
 `config/envs.yml` y en `config/teams.yml`.
@@ -378,7 +384,7 @@ Qué hay en cada bloque:
 | Usuario de servicio con OIDC (sin contraseña ni token) | A.1, paso 3 |
 | Network policy de GitHub Actions | A.1, paso 4 |
 | Integración de Git `GIT_GITHUB` (app de GitHub de Snowflake: cada ingeniero hace *Sign in*, sin tokens) | A.1 DEV, paso 5a |
-| Integración de email `SKILLS_EMAIL_INT` y rol lector de la skill | A.1 DEV, paso 5b |
+| Integración de email `SKILLS_EMAIL_INT` (genérica), `SECURITY_VIEWER` y rol lector de la skill | A.1 DEV, paso 5b |
 | Roles DEPLOYER y DEVELOPER, jerarquía, permisos (base de datos, warehouse, compute pool, Git, skill) | A.2 |
 | Caller grants del DEPLOYER | A.2, final de cada equipo |
 
@@ -439,12 +445,15 @@ CREATE API INTEGRATION IF NOT EXISTS GIT_GITHUB
   ENABLED = TRUE
   COMMENT = 'Snowsight Git workspaces (verisure-streamlit-cicd)';
 
--- 5b. Skill CI/CD: release email (only to these addresses) and the skill reader role
+-- 5b. Skill CI/CD: release email and the skill reader role.
+--     No ALLOWED_RECIPIENTS: the integration can email any user of the account with a VERIFIED email.
+--     The CI/CD emails the users who hold the skill roles (reader role + DEVELOPER roles), so it
+--     reads users and grants from ACCOUNT_USAGE (SECURITY_VIEWER, read-only).
 CREATE NOTIFICATION INTEGRATION IF NOT EXISTS SKILLS_EMAIL_INT
   TYPE = EMAIL ENABLED = TRUE
-  ALLOWED_RECIPIENTS = ('<email-plataforma@verisure.com>')
   COMMENT = 'Skill CI/CD release emails';
 GRANT USAGE ON INTEGRATION SKILLS_EMAIL_INT TO ROLE STREAMLIT_CICD_DEV;
+GRANT DATABASE ROLE SNOWFLAKE.SECURITY_VIEWER TO ROLE STREAMLIT_CICD_DEV;
 CREATE ROLE IF NOT EXISTS STREAMLIT_APP_STANDARDS_SKILL_DEV COMMENT = 'Can use the streamlit-app-standards skill (DEV)';
 GRANT ROLE STREAMLIT_APP_STANDARDS_SKILL_DEV TO ROLE STREAMLIT_CICD_DEV;   -- the CI/CD grants READ on each new version
 

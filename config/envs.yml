@@ -18,8 +18,9 @@ dev:
   create_schema: true               # the team DEPLOYER creates its schema (managed access) + stage if missing
   snowflake_yml_target: true        # apps have a 'dev' target in snowflake.yml (Run in Snowsight)
   viewer_roles: [AZ-SF-BIGROUP-DBA] # can open every app in this environment
-  # Skill CI/CD (DEV only): release email on every new skill version (addresses must be in the
-  # SKILLS_EMAIL_INT ALLOWED_RECIPIENTS list)
+  # Skill CI/CD (DEV only): release email on every new skill version, to the users who hold a skill
+  # role (skill_notify_role_users) plus the fixed list skill_notify. Users need a verified email.
+  skill_notify_role_users: true
   skill_notify: [andrea.rajola@external.verisure.com]
   # Extra roles that can use every DEV skill (the CI/CD grants READ on each sync)
   skill_reader_roles: [AZ-SF-FINANCE-STREAMLIT-DEVELOPER, AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER]
