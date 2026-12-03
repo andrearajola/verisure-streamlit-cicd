@@ -110,6 +110,8 @@ Orden: **DEV primero**, probarlo, y después **PRD**.
    ```
 3. En **Settings → General**, poner `dev` como rama por defecto.
 4. En `.github/CODEOWNERS`, cambiar el usuario por el equipo de plataforma (por ejemplo `@<ORG>/plataforma-datos`).
+5. En `config/envs.yml`, cambiar `dev.skill_notify` por el correo de plataforma (el mismo que se pone en
+   `ALLOWED_RECIPIENTS` de la integración `SKILLS_EMAIL_INT`, sección 4.4).
 
 ### 4.2 Entornos de GitHub
 
