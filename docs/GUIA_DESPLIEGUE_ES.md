@@ -151,7 +151,7 @@ falla, el motivo está en Snowflake: Monitoring → Login History, usuario `SVC_
 ### 4.4 Snowflake: plataforma
 
 En cada cuenta, con `ACCOUNTADMIN`, ejecutar el fichero de su entorno **después** de sustituir los
-marcadores `<...>`:
+marcadores `<...>` (el SQL completo está también en el **Anexo A**):
 
 | Cuenta | Fichero | Marcadores |
 | --- | --- | --- |
@@ -186,7 +186,8 @@ Ejemplo: FINANCE y COMERCIAL ya están preparados.
 
 ### 5.1 Snowflake (administrador, en cada cuenta)
 
-Ejecutar `snowflake/02_team_roles_DEV.sql` en DEV y `snowflake/02_team_roles_PRD.sql` en PRD.
+Ejecutar `snowflake/02_team_roles_DEV.sql` en DEV y `snowflake/02_team_roles_PRD.sql` en PRD (SQL completo en el
+**Anexo A**, apartados A.2 y A.4).
 Por cada equipo:
 
 1. Crea `AZ-SF-<EQUIPO>-STREAMLIT-DEPLOYER` y `AZ-SF-<EQUIPO>-STREAMLIT-DEVELOPER` (saltar si vienen de Entra ID).
@@ -360,3 +361,309 @@ Una app es una carpeta `apps/<equipo>/<app>/` con 7 ficheros:
   (`SNOWFLAKE.SNOWPARK.PYPI_SHARED_REPOSITORY`), con versiones fijas y una lista aprobada.
 - **Caller grants**: alcance por equipo (base de datos o schema) que aprueba cada dueño de datos.
 - **Skill en PRD**: hoy solo en DEV (nadie desarrolla en PRD).
+
+---
+
+## Anexo A. SQL completo para el administrador
+
+Es el mismo SQL que los ficheros de `snowflake/`. Antes de ejecutarlo, sustituir los marcadores `<...>`.
+Orden en cada cuenta: **A.1 (plataforma)** y después **A.2 (roles por equipo)**.
+
+Qué hay en cada bloque:
+
+| Objeto | Dónde |
+| --- | --- |
+| Warehouse, base de datos `DB_STREAMLIT` | A.1, paso 1 |
+| Rol del CI/CD `STREAMLIT_CICD_<ENV>` y su acceso al compute pool | A.1, paso 2 |
+| Usuario de servicio con OIDC (sin contraseña ni token) | A.1, paso 3 |
+| Network policy de GitHub Actions | A.1, paso 4 |
+| Integración de Git `GIT_GITHUB` (app de GitHub de Snowflake: cada ingeniero hace *Sign in*, sin tokens) | A.1 DEV, paso 5a |
+| Integración de email `SKILLS_EMAIL_INT` y rol lector de la skill | A.1 DEV, paso 5b |
+| Roles DEPLOYER y DEVELOPER, jerarquía, permisos (base de datos, warehouse, compute pool, Git, skill) | A.2 |
+| Caller grants del DEPLOYER | A.2, final de cada equipo |
+
+Nota: en el piloto la integración de Git se llamó `GIT_GITHUB_PILOT`. En la instalación de Verisure se llama
+`GIT_GITHUB`. Si ya existe con otro nombre, usar ese nombre en A.1 y A.2.
+
+En Git, además del SQL hace falta **instalar la app *snowflakedb* de GitHub** en la organización de Verisure,
+con acceso al repositorio (sección 7.1). Sin ella, los ingenieros pueden hacer Pull pero no Push.
+
+### A.1 DEV: plataforma (`snowflake/01_platform_DEV.sql`, cuenta `BL35257-BI_GROUP_DEV`)
+
+```sql
+-- =====================================================================================
+-- Streamlit CI/CD - platform setup, DEV account (BL35257-BI_GROUP_DEV). Run ONCE by an admin (ACCOUNTADMIN).
+-- Before running: replace <GITHUB_OIDC_SUBJECT_DEV> (see docs/GUIA_DESPLIEGUE_ES.md, section 4.3).
+-- Idempotent: it can be run again.
+-- =====================================================================================
+USE ROLE ACCOUNTADMIN;
+
+-- 1. Warehouse and database for the apps (skip CREATE if they already exist)
+CREATE WAREHOUSE IF NOT EXISTS VWH_STREAMLIT
+  WAREHOUSE_SIZE = XSMALL AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE
+  COMMENT = 'Streamlit apps: queries';
+CREATE DATABASE IF NOT EXISTS DB_STREAMLIT COMMENT = 'Streamlit apps deployed by the CI/CD (one schema per team)';
+
+-- 2. Platform role of the CI/CD: owns DB_STREAMLIT and publishes the skills
+CREATE ROLE IF NOT EXISTS STREAMLIT_CICD_DEV COMMENT = 'CI/CD Streamlit (GitHub Actions) - platform role';
+GRANT OWNERSHIP ON DATABASE DB_STREAMLIT TO ROLE STREAMLIT_CICD_DEV COPY CURRENT GRANTS;
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE STREAMLIT_CICD_DEV;
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE STREAMLIT_CICD_DEV;
+GRANT ROLE STREAMLIT_CICD_DEV TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- 3. Service user for GitHub Actions: Workload Identity Federation (OIDC). No password, no key.
+--    It only accepts tokens from the repo and GitHub environment in SUBJECT.
+CREATE USER IF NOT EXISTS SVC_STREAMLIT_CICD_DEV
+  TYPE = SERVICE
+  DEFAULT_ROLE = STREAMLIT_CICD_DEV
+  DEFAULT_WAREHOUSE = VWH_STREAMLIT
+  WORKLOAD_IDENTITY = (
+    TYPE = OIDC
+    ISSUER = 'https://token.actions.githubusercontent.com'
+    SUBJECT = '<GITHUB_OIDC_SUBJECT_DEV>')
+  COMMENT = 'GitHub Actions - CI/CD Streamlit (DEV)';
+GRANT ROLE STREAMLIT_CICD_DEV TO USER SVC_STREAMLIT_CICD_DEV;
+
+-- 4. Network: only GitHub Actions runners can use this user (Snowflake-managed rule)
+CREATE NETWORK POLICY IF NOT EXISTS NP_GITHUB_ACTIONS
+  ALLOWED_NETWORK_RULE_LIST = ('SNOWFLAKE.NETWORK_SECURITY.GITHUBACTIONS_GLOBAL')
+  COMMENT = 'GitHub Actions runners -> CI/CD service users';
+ALTER USER SVC_STREAMLIT_CICD_DEV SET NETWORK_POLICY = NP_GITHUB_ACTIONS;
+
+-- 5. DEV only: what developers need to work in Snowsight
+-- 5a. Git integration for Git workspaces (Snowflake GitHub App, OAuth: each developer signs in)
+CREATE API INTEGRATION IF NOT EXISTS GIT_GITHUB
+  API_PROVIDER = git_https_api
+  API_ALLOWED_PREFIXES = ('https://github.com/<GITHUB_ORG>')
+  API_USER_AUTHENTICATION = (TYPE = SNOWFLAKE_GITHUB_APP)
+  ENABLED = TRUE
+  COMMENT = 'Snowsight Git workspaces (verisure-streamlit-cicd)';
+
+-- 5b. Skill CI/CD: release email (only to these addresses) and the skill reader role
+CREATE NOTIFICATION INTEGRATION IF NOT EXISTS SKILLS_EMAIL_INT
+  TYPE = EMAIL ENABLED = TRUE
+  ALLOWED_RECIPIENTS = ('<email-plataforma@verisure.com>')
+  COMMENT = 'Skill CI/CD release emails';
+GRANT USAGE ON INTEGRATION SKILLS_EMAIL_INT TO ROLE STREAMLIT_CICD_DEV;
+CREATE ROLE IF NOT EXISTS STREAMLIT_APP_STANDARDS_SKILL_DEV COMMENT = 'Can use the streamlit-app-standards skill (DEV)';
+GRANT ROLE STREAMLIT_APP_STANDARDS_SKILL_DEV TO ROLE STREAMLIT_CICD_DEV;   -- the CI/CD grants READ on each new version
+
+-- Check
+DESC USER SVC_STREAMLIT_CICD_DEV;
+SHOW GRANTS TO ROLE STREAMLIT_CICD_DEV;
+```
+
+### A.2 DEV: roles por equipo (`snowflake/02_team_roles_DEV.sql`)
+
+```sql
+-- =====================================================================================
+-- Streamlit team roles, DEV account (BL35257-BI_GROUP_DEV). Run by an admin, once per team.
+-- Teams: FINANCE, COMERCIAL. A new team = copy one block and replace the team name
+-- (and add the team to config/teams.yml with a feature/platform-... PR).
+--
+--   AZ-SF-<TEAM>-STREAMLIT-DEPLOYER   CI/CD only: owns schema DB_STREAMLIT.<TEAM> (managed access) and its apps
+--   AZ-SF-<TEAM>-STREAMLIT-DEVELOPER  engineers: Git workspace, Run in Snowsight, CoCo skill, open the team apps
+--   Hierarchy: DEPLOYER -> DEVELOPER (-> the team analyst role, for the data)
+--
+-- AZ-SF-* roles normally come from Entra ID (SCIM). If so, skip the CREATE ROLE lines.
+-- Role names have '-': always quote them.
+-- =====================================================================================
+
+-- ---------------------------------------------------------------------------- FINANCE
+USE ROLE USERADMIN;
+CREATE ROLE IF NOT EXISTS "AZ-SF-FINANCE-STREAMLIT-DEPLOYER"  COMMENT = 'CI/CD Streamlit FINANCE: owner of DB_STREAMLIT.FINANCE';
+CREATE ROLE IF NOT EXISTS "AZ-SF-FINANCE-STREAMLIT-DEVELOPER" COMMENT = 'Streamlit FINANCE (DEV)';
+
+USE ROLE SECURITYADMIN;
+-- Hierarchy
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER" TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+-- GRANT ROLE "<FINANCE analyst role>" TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";   -- data the apps read
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER" TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- DEVELOPER
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT              TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";   -- Run in Snowsight
+GRANT USAGE ON INTEGRATION GIT_GITHUB               TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";   -- Git workspaces
+GRANT ROLE STREAMLIT_APP_STANDARDS_SKILL_DEV        TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";   -- CoCo skill
+-- Default role of each developer = their DEVELOPER role (otherwise Run in Snowsight uses PUBLIC):
+-- ALTER USER "<user>" SET DEFAULT_ROLE = "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";
+
+-- DEPLOYER: creates its schema (managed access) on the first deploy and owns its apps
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT CREATE SCHEMA ON DATABASE DB_STREAMLIT        TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER"        TO USER SVC_STREAMLIT_CICD_DEV;
+
+-- DEPLOYER caller grants (restricted caller's rights apps), given by the admin when the role is
+-- created. Needs MANAGE CALLER GRANTS (ACCOUNTADMIN). A caller grant gives no access by itself:
+-- it is the MAXIMUM the app can use of the VIEWER's own privileges. Scope agreed with the data owner.
+USE ROLE ACCOUNTADMIN;
+GRANT CALLER USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+-- DEV: demo data (schema created by the Demo data workflow: run this line after it). Add the team's data:
+GRANT CALLER DATA READ ON SCHEMA DB_STREAMLIT.DEMO_DATA TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+-- GRANT CALLER DATA READ ON DATABASE <FINANCE data database> TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+
+-- ---------------------------------------------------------------------------- COMERCIAL
+USE ROLE USERADMIN;
+CREATE ROLE IF NOT EXISTS "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER"  COMMENT = 'CI/CD Streamlit COMERCIAL: owner of DB_STREAMLIT.COMERCIAL';
+CREATE ROLE IF NOT EXISTS "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER" COMMENT = 'Streamlit COMERCIAL (DEV)';
+
+USE ROLE SECURITYADMIN;
+-- Hierarchy
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER" TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+-- GRANT ROLE "<COMERCIAL analyst role>" TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";   -- data the apps read
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER" TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- DEVELOPER
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT              TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";   -- Run in Snowsight
+GRANT USAGE ON INTEGRATION GIT_GITHUB               TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";   -- Git workspaces
+GRANT ROLE STREAMLIT_APP_STANDARDS_SKILL_DEV        TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";   -- CoCo skill
+-- Default role of each developer = their DEVELOPER role (otherwise Run in Snowsight uses PUBLIC):
+-- ALTER USER "<user>" SET DEFAULT_ROLE = "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";
+
+-- DEPLOYER: creates its schema (managed access) on the first deploy and owns its apps
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT CREATE SCHEMA ON DATABASE DB_STREAMLIT        TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER"        TO USER SVC_STREAMLIT_CICD_DEV;
+
+-- DEPLOYER caller grants (restricted caller's rights apps), given by the admin when the role is
+-- created. Needs MANAGE CALLER GRANTS (ACCOUNTADMIN). A caller grant gives no access by itself:
+-- it is the MAXIMUM the app can use of the VIEWER's own privileges. Scope agreed with the data owner.
+USE ROLE ACCOUNTADMIN;
+GRANT CALLER USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+-- DEV: demo data (schema created by the Demo data workflow: run this line after it). Add the team's data:
+GRANT CALLER DATA READ ON SCHEMA DB_STREAMLIT.DEMO_DATA TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+-- GRANT CALLER DATA READ ON DATABASE <COMERCIAL data database> TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+
+-- Check
+SHOW SCHEMAS IN DATABASE DB_STREAMLIT;   -- team schemas: options MANAGED ACCESS, owner = the team DEPLOYER (after the first deploy)
+```
+
+### A.3 PRD: plataforma (`snowflake/01_platform_PRD.sql`, cuenta `BL35257-BI_GROUP`)
+
+```sql
+-- =====================================================================================
+-- Streamlit CI/CD - platform setup, PRD account (BL35257-BI_GROUP). Run ONCE by an admin (ACCOUNTADMIN).
+-- Before running: replace <GITHUB_OIDC_SUBJECT_PRD> (see docs/GUIA_DESPLIEGUE_ES.md, section 4.3).
+-- Idempotent: it can be run again.
+-- =====================================================================================
+USE ROLE ACCOUNTADMIN;
+
+-- 1. Warehouse and database for the apps (skip CREATE if they already exist)
+CREATE WAREHOUSE IF NOT EXISTS VWH_STREAMLIT
+  WAREHOUSE_SIZE = XSMALL AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE
+  COMMENT = 'Streamlit apps: queries';
+CREATE DATABASE IF NOT EXISTS DB_STREAMLIT COMMENT = 'Streamlit apps deployed by the CI/CD (one schema per team)';
+
+-- 2. Platform role of the CI/CD: owns DB_STREAMLIT
+CREATE ROLE IF NOT EXISTS STREAMLIT_CICD_PRD COMMENT = 'CI/CD Streamlit (GitHub Actions) - platform role';
+GRANT OWNERSHIP ON DATABASE DB_STREAMLIT TO ROLE STREAMLIT_CICD_PRD COPY CURRENT GRANTS;
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE STREAMLIT_CICD_PRD;
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE STREAMLIT_CICD_PRD;
+GRANT ROLE STREAMLIT_CICD_PRD TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- 3. Service user for GitHub Actions: Workload Identity Federation (OIDC). No password, no key.
+--    It only accepts tokens from the repo and GitHub environment in SUBJECT.
+CREATE USER IF NOT EXISTS SVC_STREAMLIT_CICD_PRD
+  TYPE = SERVICE
+  DEFAULT_ROLE = STREAMLIT_CICD_PRD
+  DEFAULT_WAREHOUSE = VWH_STREAMLIT
+  WORKLOAD_IDENTITY = (
+    TYPE = OIDC
+    ISSUER = 'https://token.actions.githubusercontent.com'
+    SUBJECT = '<GITHUB_OIDC_SUBJECT_PRD>')
+  COMMENT = 'GitHub Actions - CI/CD Streamlit (PRD)';
+GRANT ROLE STREAMLIT_CICD_PRD TO USER SVC_STREAMLIT_CICD_PRD;
+
+-- 4. Network: only GitHub Actions runners can use this user (Snowflake-managed rule)
+CREATE NETWORK POLICY IF NOT EXISTS NP_GITHUB_ACTIONS
+  ALLOWED_NETWORK_RULE_LIST = ('SNOWFLAKE.NETWORK_SECURITY.GITHUBACTIONS_GLOBAL')
+  COMMENT = 'GitHub Actions runners -> CI/CD service users';
+ALTER USER SVC_STREAMLIT_CICD_PRD SET NETWORK_POLICY = NP_GITHUB_ACTIONS;
+
+-- Check
+DESC USER SVC_STREAMLIT_CICD_PRD;
+SHOW GRANTS TO ROLE STREAMLIT_CICD_PRD;
+```
+
+### A.4 PRD: roles por equipo (`snowflake/02_team_roles_PRD.sql`)
+
+```sql
+-- =====================================================================================
+-- Streamlit team roles, PRD account (BL35257-BI_GROUP). Run by an admin, once per team.
+-- Teams: FINANCE, COMERCIAL. A new team = copy one block and replace the team name
+-- (and add the team to config/teams.yml with a feature/platform-... PR).
+--
+--   AZ-SF-<TEAM>-STREAMLIT-DEPLOYER   CI/CD only: owns schema DB_STREAMLIT.<TEAM> (managed access) and its apps
+--   AZ-SF-<TEAM>-STREAMLIT-DEVELOPER  engineers/viewers: open the team apps (nobody develops in PRD)
+--   Hierarchy: DEPLOYER -> DEVELOPER (-> the team analyst role, for the data)
+--
+-- AZ-SF-* roles normally come from Entra ID (SCIM). If so, skip the CREATE ROLE lines.
+-- Role names have '-': always quote them.
+-- =====================================================================================
+
+-- ---------------------------------------------------------------------------- FINANCE
+USE ROLE USERADMIN;
+CREATE ROLE IF NOT EXISTS "AZ-SF-FINANCE-STREAMLIT-DEPLOYER"  COMMENT = 'CI/CD Streamlit FINANCE: owner of DB_STREAMLIT.FINANCE';
+CREATE ROLE IF NOT EXISTS "AZ-SF-FINANCE-STREAMLIT-DEVELOPER" COMMENT = 'Streamlit FINANCE (PRD)';
+
+USE ROLE SECURITYADMIN;
+-- Hierarchy
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER" TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+-- GRANT ROLE "<FINANCE analyst role>" TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";   -- data the apps read
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER" TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- DEVELOPER
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT              TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEVELOPER";
+
+-- DEPLOYER: creates its schema (managed access) on the first deploy and owns its apps
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT CREATE SCHEMA ON DATABASE DB_STREAMLIT        TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+GRANT ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER"        TO USER SVC_STREAMLIT_CICD_PRD;
+
+-- DEPLOYER caller grants (restricted caller's rights apps), given by the admin when the role is
+-- created. Needs MANAGE CALLER GRANTS (ACCOUNTADMIN). A caller grant gives no access by itself:
+-- it is the MAXIMUM the app can use of the VIEWER's own privileges. Scope agreed with the data owner.
+USE ROLE ACCOUNTADMIN;
+GRANT CALLER USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+-- PRD: the team's data (database or schema, never ON ACCOUNT):
+-- GRANT CALLER DATA READ ON DATABASE <FINANCE data database> TO ROLE "AZ-SF-FINANCE-STREAMLIT-DEPLOYER";
+
+-- ---------------------------------------------------------------------------- COMERCIAL
+USE ROLE USERADMIN;
+CREATE ROLE IF NOT EXISTS "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER"  COMMENT = 'CI/CD Streamlit COMERCIAL: owner of DB_STREAMLIT.COMERCIAL';
+CREATE ROLE IF NOT EXISTS "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER" COMMENT = 'Streamlit COMERCIAL (PRD)';
+
+USE ROLE SECURITYADMIN;
+-- Hierarchy
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER" TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+-- GRANT ROLE "<COMERCIAL analyst role>" TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";   -- data the apps read
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER" TO ROLE "AZ-SF-BIGROUP-DBA";
+
+-- DEVELOPER
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";
+GRANT USAGE ON WAREHOUSE VWH_STREAMLIT              TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER";
+
+-- DEPLOYER: creates its schema (managed access) on the first deploy and owns its apps
+GRANT USAGE ON DATABASE DB_STREAMLIT                TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT CREATE SCHEMA ON DATABASE DB_STREAMLIT        TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT USAGE ON COMPUTE POOL SYSTEM_COMPUTE_POOL_CPU TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+GRANT ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER"        TO USER SVC_STREAMLIT_CICD_PRD;
+
+-- DEPLOYER caller grants (restricted caller's rights apps), given by the admin when the role is
+-- created. Needs MANAGE CALLER GRANTS (ACCOUNTADMIN). A caller grant gives no access by itself:
+-- it is the MAXIMUM the app can use of the VIEWER's own privileges. Scope agreed with the data owner.
+USE ROLE ACCOUNTADMIN;
+GRANT CALLER USAGE ON WAREHOUSE VWH_STREAMLIT TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+-- PRD: the team's data (database or schema, never ON ACCOUNT):
+-- GRANT CALLER DATA READ ON DATABASE <COMERCIAL data database> TO ROLE "AZ-SF-COMERCIAL-STREAMLIT-DEPLOYER";
+
+-- Check
+SHOW SCHEMAS IN DATABASE DB_STREAMLIT;   -- team schemas: options MANAGED ACCESS, owner = the team DEPLOYER (after the first deploy)
+```
