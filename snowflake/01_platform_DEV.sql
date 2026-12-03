@@ -46,12 +46,15 @@ CREATE API INTEGRATION IF NOT EXISTS GIT_GITHUB
   ENABLED = TRUE
   COMMENT = 'Snowsight Git workspaces (verisure-streamlit-cicd)';
 
--- 5b. Skill CI/CD: release email (only to these addresses) and the skill reader role
+-- 5b. Skill CI/CD: release email and the skill reader role.
+--     No ALLOWED_RECIPIENTS: the integration can email any user of the account with a VERIFIED email.
+--     The CI/CD emails the users who hold the skill roles (reader role + DEVELOPER roles), so it
+--     reads users and grants from ACCOUNT_USAGE (SECURITY_VIEWER, read-only).
 CREATE NOTIFICATION INTEGRATION IF NOT EXISTS SKILLS_EMAIL_INT
   TYPE = EMAIL ENABLED = TRUE
-  ALLOWED_RECIPIENTS = ('<email-plataforma@verisure.com>')
   COMMENT = 'Skill CI/CD release emails';
 GRANT USAGE ON INTEGRATION SKILLS_EMAIL_INT TO ROLE STREAMLIT_CICD_DEV;
+GRANT DATABASE ROLE SNOWFLAKE.SECURITY_VIEWER TO ROLE STREAMLIT_CICD_DEV;
 CREATE ROLE IF NOT EXISTS STREAMLIT_APP_STANDARDS_SKILL_DEV COMMENT = 'Can use the streamlit-app-standards skill (DEV)';
 GRANT ROLE STREAMLIT_APP_STANDARDS_SKILL_DEV TO ROLE STREAMLIT_CICD_DEV;   -- the CI/CD grants READ on each new version
 

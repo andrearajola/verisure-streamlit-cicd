@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       test_email:
-        description: "Send a test email to this address (must be in ALLOWED_RECIPIENTS)"
+        description: "Send a test email to this address (a user of the account with a verified email)"
         type: string
         default: ""
 
