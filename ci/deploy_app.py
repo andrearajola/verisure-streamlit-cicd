@@ -102,6 +102,16 @@ def load_yaml(p: Path) -> dict:
     return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
 
 
+def check_account(env: dict, name: str) -> None:
+    """Never deploy an environment to another account: GitHub falls back to the repo variable
+    SNOWFLAKE_ACCOUNT when the environment has none (e.g. prd without its variable -> DEV)."""
+    want = str(env.get("account") or "").upper()
+    got = os.environ.get("SNOWFLAKE_ACCOUNT", "").upper()
+    if want and got and got != want:
+        sys.exit(f"environment {name} must deploy to account {want}, but SNOWFLAKE_ACCOUNT is {got}: "
+                 f"set the variable SNOWFLAKE_ACCOUNT on the GitHub environment {env.get('github_environment', name)}")
+
+
 def run_checklist(app_dir: Path) -> None:
     spec = importlib.util.spec_from_file_location("check_streamlit_app", CHECKER)
     mod = importlib.util.module_from_spec(spec)
@@ -124,6 +134,7 @@ def main() -> int:
     if a.env not in envs:
         sys.exit(f"unknown environment {a.env!r} (config/envs.yml has {list(envs)})")
     env = envs[a.env]
+    check_account(env, a.env)
     app_dir = (ROOT / a.app).resolve()
     parts = app_dir.relative_to(ROOT).parts
     if len(parts) != 3 or parts[0] != "apps" or not app_dir.is_dir():

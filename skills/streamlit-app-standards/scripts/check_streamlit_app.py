@@ -339,12 +339,16 @@ class Checker:
             targets[str(key)] = merged
         if not targets:
             return d + ["no entity with type: streamlit"]
+        # Only environments where developers work in Snowsight need a target (envs.yml
+        # snowflake_yml_target, default true). PRD is deployed only by the CI/CD.
+        sv_envs = {k: v for k, v in self.envs.items() if (v or {}).get("snowflake_yml_target", True)}
         for key in targets:
-            if key not in self.envs:
-                d.append(f"target '{key}' is not an environment in config/envs.yml ({', '.join(self.envs) or 'none'})")
+            if key not in sv_envs:
+                d.append(f"target '{key}' is not an environment with snowflake_yml_target in config/envs.yml "
+                         f"({', '.join(sv_envs) or 'none'})")
         app_name = str(meta.get("name") or app_dir.name)
         warehouse = str(meta.get("warehouse") or team_cfg.get("warehouse") or "")
-        for env_key, env in self.envs.items():
+        for env_key, env in sv_envs.items():
             t = targets.get(str(env_key))
             if t is None:
                 d.append(f"no streamlit target '{env_key}' (one per environment in config/envs.yml)")

@@ -1,20 +1,37 @@
-# Deployment environments. One entry per Snowflake environment.
-# Pilot: only the Verisure DEV account (repo variable SNOWFLAKE_ACCOUNT). PRD is added when there is a PRD
-# account or database.
+# Deployment environments. One entry per Snowflake account.
+#   dev -> BL35257-BI_GROUP_DEV : merge into dev deploys here; developers work here (Snowsight, skill)
+#   prd -> BL35257-BI_GROUP     : merge dev -> main deploys here, after an approval in GitHub
+# The account of each environment is the variable SNOWFLAKE_ACCOUNT of its GitHub environment
+# (dev / prd), so one repo serves both accounts. Admin setup: snowflake/00_admin_setup.sql.
 #
-# Pilot setup (snowflake/00_admin_setup.sql): ONE pipeline role owns the database, every app runs on
-# the shared compute pool, and there is no PyPI access integration (requirements.txt must be empty).
+# Every app runs on the shared compute pool and there is no PyPI access (requirements.txt and
+# pyproject.toml dependencies must be empty). Each team deploys with its own DEPLOYER role
+# (config/teams.yml deploy_role); deploy_role below is the platform role (skills, fallback).
 dev:
   branch: dev                       # git branch that deploys here
   github_environment: dev           # GitHub environment (OIDC subject: environment:dev)
+  account: BL35257-BI_GROUP_DEV     # must equal the GitHub environment variable SNOWFLAKE_ACCOUNT
   database: DB_STREAMLIT
-  deploy_role: STREAMLIT_CICD_DEV   # one role creates and owns every app (no <TEAM>_STREAMLIT_OWNER roles)
+  deploy_role: STREAMLIT_CICD_DEV   # platform role: owns DB_STREAMLIT, publishes the skills
   compute_pool: SYSTEM_COMPUTE_POOL_CPU   # shared by all apps (no pool per team)
   pypi_eai: ""                      # no external access integration: apps can't install packages
-  create_schema: true               # the pipeline role creates the team schema + stage if missing
-  viewer_roles: [AZ-SF-BIGROUP-DBA] # can open every app in this environment (pilot)
-  # Skill CI/CD: release email on every new skill version (addresses must be in the
+  create_schema: true               # the team DEPLOYER creates its schema (managed access) + stage if missing
+  snowflake_yml_target: true        # apps have a 'dev' target in snowflake.yml (Run in Snowsight)
+  viewer_roles: [AZ-SF-BIGROUP-DBA] # can open every app in this environment
+  # Skill CI/CD (DEV only): release email on every new skill version (addresses must be in the
   # SKILLS_EMAIL_INT ALLOWED_RECIPIENTS list)
   skill_notify: [andrea.rajola@external.verisure.com]
   # Extra roles that can use every DEV skill (the CI/CD grants READ on each sync)
   skill_reader_roles: [AZ-SF-FINANCE-STREAMLIT-DEVELOPER, AZ-SF-COMERCIAL-STREAMLIT-DEVELOPER]
+
+prd:
+  branch: main
+  github_environment: prd           # GitHub environment with required reviewers (approval before deploy)
+  account: BL35257-BI_GROUP
+  database: DB_STREAMLIT
+  deploy_role: STREAMLIT_CICD_PRD
+  compute_pool: SYSTEM_COMPUTE_POOL_CPU
+  pypi_eai: ""
+  create_schema: true
+  snowflake_yml_target: false       # nobody develops in PRD: snowflake.yml has only the dev target
+  viewer_roles: [AZ-SF-BIGROUP-DBA]

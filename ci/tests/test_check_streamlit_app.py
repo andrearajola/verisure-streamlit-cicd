@@ -515,3 +515,19 @@ def test_snowflake_yml_extra_access_not_allowed(tmp_path, key):
     yml = snowflake_yml(extra=f"    {key}:\n      - SOMETHING\n")
     rc, rep = run(root, [make_app(root, sf_yml=yml)])
     assert rc == 1 and "APP019" in failed_rules(rep)
+
+
+def test_prd_without_snowflake_yml_target_is_not_required(tmp_path):
+    # PRD is deployed only by the CI/CD: snowflake.yml keeps only the dev target
+    root = make_repo(tmp_path)
+    (root / "config" / "envs.yml").write_text(TEST_ENVS + "prd:\n  database: PRD_DB\n  compute_pool: TEST_POOL\n"
+                                              "  snowflake_yml_target: false\n")
+    rc, rep = run(root, [make_app(root)])
+    assert "APP019" not in failed_rules(rep), rep
+
+
+def test_repo_envs_have_dev_and_prd_accounts():
+    envs = chk.yaml.safe_load((REPO / "config" / "envs.yml").read_text(encoding="utf-8"))
+    assert envs["dev"]["account"] == "BL35257-BI_GROUP_DEV" and envs["dev"]["branch"] == "dev"
+    assert envs["prd"]["account"] == "BL35257-BI_GROUP" and envs["prd"]["branch"] == "main"
+    assert envs["prd"]["snowflake_yml_target"] is False
