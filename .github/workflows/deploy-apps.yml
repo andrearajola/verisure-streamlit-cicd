@@ -1,18 +1,20 @@
 name: Deploy Streamlit apps
 
-# push dev  -> changed apps deployed to the Verisure DEV account (database DB_STREAMLIT)
-# PRD is added when there is a PRD account or database (config/envs.yml + a "prd" GitHub environment).
+# push dev  -> changed apps deployed to DEV (BL35257-BI_GROUP_DEV, database DB_STREAMLIT)
+# push main -> changed apps deployed to PRD (BL35257-BI_GROUP); the "prd" GitHub environment
+#              asks for an approval (required reviewers) before the deploy jobs start.
 # Manual run: choose the environment and optionally one app (empty = every app).
-# Each deploy runs AS the pipeline role, on the shared compute pool + team warehouse (ci/deploy_app.py).
+# Each deploy runs AS the team DEPLOYER role, on the shared compute pool + team warehouse (ci/deploy_app.py).
+# The Snowflake account comes from the variable SNOWFLAKE_ACCOUNT of the GitHub environment.
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
     inputs:
       environment:
         description: "environment"
         type: choice
-        options: [dev]
+        options: [dev, prd]
         default: dev
       app:
         description: "apps/<team>/<app_name> (empty = all apps)"
@@ -21,9 +23,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}   # repo variable (account identifier)
 
 jobs:
   plan:
@@ -54,7 +53,7 @@ jobs:
               apps=$(all_apps)
             fi
           else
-            case $REF in dev) environment=dev ;; *) echo "::error::branch $REF is not deployed"; exit 1 ;; esac
+            case $REF in dev) environment=dev ;; main) environment=prd ;; *) echo "::error::branch $REF is not deployed"; exit 1 ;; esac
             if [[ $BEFORE =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               apps=$(all_apps)          # new branch or force-push: deploy everything
             else
@@ -72,6 +71,8 @@ jobs:
     if: needs.plan.outputs.apps != '[]'
     runs-on: ubuntu-latest
     environment: ${{ needs.plan.outputs.environment }}   # OIDC subject: repo:<owner>/<repo>:environment:<env>
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}   # variable of the GitHub environment (dev / prd)
     permissions:
       id-token: write
       contents: read

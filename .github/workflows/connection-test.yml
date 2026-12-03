@@ -1,20 +1,26 @@
 name: Connection test
 
-# Manual only: checks that GitHub Actions can log in to the Verisure DEV account with OIDC
-# (service user SVC_STREAMLIT_CICD_DEV, no secrets) and shows what the pipeline role can see.
+# Manual only: checks that GitHub Actions can log in to the chosen account with OIDC
+# (service user SVC_STREAMLIT_CICD_<ENV>, no secrets) and shows what the pipeline role can see.
+# First test after setting up an account (docs/GUIA_DESPLIEGUE_ES.md).
 on:
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "environment"
+        type: choice
+        options: [dev, prd]
+        default: dev
 
 permissions:
   contents: read
 
-env:
-  SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}   # repo variable (account identifier)
-
 jobs:
   connection-test:
     runs-on: ubuntu-latest
-    environment: dev   # OIDC subject: repo:<owner>/<repo>:environment:dev
+    environment: ${{ inputs.environment }}   # OIDC subject: repo:<owner>/<repo>:environment:<env>
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}   # variable of the GitHub environment
     permissions:
       id-token: write
       contents: read
@@ -27,6 +33,8 @@ jobs:
         run: snow connection test -x
       - name: Who am I
         run: snow sql -x -q "SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE()"
+      - name: Team DEPLOYER roles granted to the service user
+        run: snow sql -x -q "SELECT CURRENT_AVAILABLE_ROLES();"
       - name: What the pipeline role can use
         run: |
           snow sql -x -q "SHOW DATABASES;"
